@@ -155,7 +155,7 @@ MathComp 的结构中带有证明，所以许多声明会用到其他定理。�
 
 ## 从 Rocq 重新导出
 
-仓库自带从 Rocq 导出的数据（`mathcomp/data/mathcomp-export.ndjson.xz`），一般不需要重新导出。如需从 MathComp 的编译文件开始：
+仓库自带从 Rocq 导出的数据（`mathcomp/data/export/`，压缩后 47 MB，分成若干份，脚本会自动合并），一般不需要重新导出。如需从 MathComp 的编译文件开始：
 
 **1. 安装 Rocq 环境**，需要 opam 2.5、gcc、g++、make、libgmp-dev、pkg-config：
 

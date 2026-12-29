@@ -13,8 +13,10 @@ elif not EXPORT.exists():
     log("unpacking the export (3.6 GB)")
     want = (DATA / "mathcomp-export.sha256").read_text().split()[0]
     h, tmp = hashlib.sha256(), EXPORT.with_suffix(".tmp")
-    with lzma.open(DATA / "mathcomp-export.ndjson.xz") as f, open(tmp, "wb") as o:
-        while block := f.read(1 << 24):
+    unpack = lzma.LZMADecompressor()
+    with open(tmp, "wb") as o:
+        for part in sorted((DATA / "export").glob("mathcomp-export.ndjson.xz.*")):
+            block = unpack.decompress(part.read_bytes())
             h.update(block)
             o.write(block)
     if h.hexdigest() != want:
