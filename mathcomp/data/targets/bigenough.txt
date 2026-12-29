@@ -1,0 +1,15 @@
+mathcomp.bigenough.bigenough/BigEnough.big_rel_class_of
+mathcomp.bigenough.bigenough/BigEnough.leq_big_internal_op
+mathcomp.bigenough.bigenough/BigEnough.bigger_than_op
+mathcomp.bigenough.bigenough/BigEnough.big_rel_of
+mathcomp.bigenough.bigenough/BigEnough.leq_big
+mathcomp.bigenough.bigenough/BigEnough.big_rel_class
+mathcomp.bigenough.bigenough/BigEnough.bigger_than_of
+mathcomp.bigenough.bigenough/BigEnough.leq_big_internal_of
+mathcomp.bigenough.bigenough/BigEnough.next_bigger_than
+mathcomp.bigenough.bigenough/BigEnough.instantiate_bigger_than
+mathcomp.bigenough.bigenough/BigEnough.leq_big_internalE
+mathcomp.bigenough.bigenough/BigEnough.context_big_enough
+mathcomp.bigenough.bigenough/BigEnough.big_rel_leq_class
+mathcomp.bigenough.bigenough/BigEnough.big_enough_nat
+mathcomp.bigenough.bigenough/BigEnough.closed
