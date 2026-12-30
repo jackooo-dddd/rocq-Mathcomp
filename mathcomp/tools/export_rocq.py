@@ -20,8 +20,7 @@ def opam_env():
     env = dict(x.split("=", 1) for x in p.stdout.decode().split("\0") if "=" in x)
     env.update(OCAMLRUNPARAM="o=40",                              # less memory
                ROCQ2LEAN_OPAQUE_DATA_MAX_NODES="200000",          # content closed with Qed: at most this size,
-               ROCQ2LEAN_OPAQUE_DATA_SECONDS="60",                # and this time to prepare it; otherwise its statement
-               ROCQ2LEAN_OPAQUE_DATA_INTERFACE_NAMES="mathcomp.field.fieldext.irredp_FAdjoin")   # needs over 16 GB
+               ROCQ2LEAN_OPAQUE_DATA_SECONDS="60")                # and this time to prepare it; otherwise its statement
     return env
 
 
@@ -74,19 +73,20 @@ def export(env, module, names, d):
 
 def merge(dirs, out):
     """One export from many. A declaration found in several with different content keeps the one with the most content;
-    a relation between two levels is kept if it holds in every export that has both."""
-    rank = {b"statement_only": 1, b"opaque_present": 2, b"transparent": 3}
-    row, order, head, roots, libraries, has, relations = {}, [], None, {}, {}, {}, {}
-    for n, d in enumerate(dirs):
+    a relation between two levels is kept if it holds in any export, the stronger one of `lt` and `le`: the constraints only
+    grow when more libraries are loaded, so it holds when all of them are."""
+    rank = {b"statement_only": 1, b"opaque_present": 2, b"opaque_data": 2, b"transparent": 3}
+    row, order, head, roots, libraries, levels, relations = {}, [], None, {}, {}, {}, {}
+    for d in dirs:
         with open(d / "source.ndjson", "rb") as f:
             h, r, l, u, facts = (json.loads(next(f)) for _ in range(5))
             head = head or h
             roots.update((x["name"], x) for x in r["roots"])
             libraries.update((x["dirpath"], x) for x in l["libraries"])
-            for x in facts["levels"]:
-                has.setdefault(x, set()).add(n)
+            levels.update((x, None) for x in facts["levels"])
             for x in facts["relations"]:
-                relations.setdefault((x["l"], x["r"]), {})[n] = x["rel"]
+                key = (sys.intern(x["l"]), sys.intern(x["r"]))
+                relations[key] = x["rel"] == "lt" or relations.get(key, False)
             source, at = facts["source"], f.tell()
             f.seek(at)
             while line := f.readline():
@@ -97,13 +97,10 @@ def merge(dirs, out):
                         order.append(m[2])
                     if m[2] not in row or k > row[m[2]][0]:
                         q = DEPS.search(line)
-                        uses = [x for v in json.loads(q[1]).values() if isinstance(v, list) for x in v if isinstance(x, str)] if q else []
+                        uses = [sys.intern(x) for v in json.loads(q[1]).values() if isinstance(v, list) for x in v if isinstance(x, str)] if q else []
                         row[m[2]] = (k, d, at, len(line), uses)
                 at = f.tell()
-    has["Set"] = set(range(len(dirs)))
-    empty = set()
-    facts = [{"l": a, "rel": "lt" if all(x == "lt" for x in v.values()) else "le", "r": b} for (a, b), v in relations.items()
-             if len(v) >= len(has.get(a, empty) & has.get(b, empty))]
+    facts = [{"l": a, "rel": "lt" if lt else "le", "r": b} for (a, b), lt in relations.items()]
     key = {json.loads(b'"' + k + b'"'): k for k in row}
     done, sorted_rows = set(), []
     for k in order:                                    # every declaration after what it uses
@@ -124,7 +121,7 @@ def merge(dirs, out):
     with open(tmp, "wb") as o:
         for x in (head, {"kind": "roots", "roots": list(roots.values())}, {"kind": "libraries", "libraries": list(libraries.values())},
                   {"kind": "universes", "levels": [], "constraints": []},
-                  {"kind": "universe_facts", "levels": [x for x in has if x != "Set"], "relations": facts, "source": source}):
+                  {"kind": "universe_facts", "levels": list(levels), "relations": facts, "source": source}):
             o.write(dump(x))
         for x in sorted_rows:
             _, d, at, size, _ = row[x]
@@ -166,4 +163,5 @@ def main():
     merge(dirs, WORK / "export" / (("mathcomp" if len(pkgs) == len(PACKAGES) else "-".join(pkgs)) + ".ndjson"))
 
 
-main()
+if __name__ == "__main__":
+    main()

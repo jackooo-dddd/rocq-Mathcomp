@@ -168,10 +168,12 @@ translator/scripts/setup-switch-mc
 **2. 导出并翻译**
 
 ```bash
-python3 mathcomp/tools/export_rocq.py -j 4                       # 结果：work/export/mathcomp.ndjson
+python3 mathcomp/tools/export_rocq.py -j 1                       # 结果：work/export/mathcomp.ndjson
 python3 mathcomp/tools/prepare.py work/export/mathcomp.ndjson
 mathcomp/run.sh
 ```
+
+导出一个文件最多用约 14 GB 内存。内存充足时可用 `-j N` 同时导出 N 个文件。中断后再运行同一条命令，会从未完成的文件继续。
 
 ## 仓库结构
 

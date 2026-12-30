@@ -728,6 +728,8 @@ let variance_json = function
 
 (* [proof_valued] is defined further down *)
 let proof_valued_fwd : (Environ.env -> Names.Constant.t -> bool) ref = ref (fun _ _ -> false)
+(* constants whose dispatched body the kernel refused: exported without a body *)
+let quality_refused : (string, string) Hashtbl.t = Hashtbl.create 7
 
 let decl_json ?stmt ~opaque_access env ((kn : K.kername), (d : E.global_decl)) =
   let key = kn_key kn in
@@ -754,6 +756,8 @@ let decl_json ?stmt ~opaque_access env ((kn : K.kername), (d : E.global_decl)) =
     let state =
       match stmt with
       | Some st when Hashtbl.mem st.obligation_of key -> "obligation"
+      | _ when Hashtbl.mem quality_refused key ->  (* exported without a body *)
+        if native_kind = Some "opaque" then "opaque_interface" else "obligation_extraction_failed"
       | Some st when Hashtbl.mem st.proof_only key -> "statement_only"
       | Some st when Hashtbl.mem st.opaque_body key -> "opaque_data"
       | Some st when Hashtbl.mem st.opaque_data key -> "opaque_interface"
@@ -768,6 +772,7 @@ let decl_json ?stmt ~opaque_access env ((kn : K.kername), (d : E.global_decl)) =
       | Some st when Hashtbl.mem st.def_obligations key ->
         [ ("obligations", J.Arr (List.map (fun o -> J.Str o) (Hashtbl.find st.def_obligations key))) ]
       | Some st when Hashtbl.mem st.failed key -> [ ("extraction_refused", J.Str (Hashtbl.find st.failed key)) ]
+      | _ when Hashtbl.mem quality_refused key -> [ ("extraction_refused", J.Str (Hashtbl.find quality_refused key)) ]
       | _ -> []
     in
     let stmt_fields =
@@ -1297,6 +1302,14 @@ let add_proof_obligation env cb (o, stmt) =
 
 (* The statement environment for [roots], recording what was done in [st]. *)
 (* size bound for preparing opaque data bodies (term nodes, counted up to the bound) *)
+let opaque_data_forced : (string, unit) Hashtbl.t = Hashtbl.create 7
+
+let opaque_data_named key =
+  Hashtbl.mem opaque_data_forced key ||
+  (match Sys.getenv_opt "ROCQ2LEAN_OPAQUE_DATA_INTERFACE_NAMES" with
+   | None -> false
+   | Some l -> List.mem key (String.split_on_char ',' l))
+
 let opaque_data_too_big b =
   match Option.bind (Sys.getenv_opt "ROCQ2LEAN_OPAQUE_DATA_MAX_NODES") int_of_string_opt with
   | None -> false
@@ -1355,7 +1368,7 @@ let statement_env ?(follow = true) ~opaque_access st env0 roots =
              else
                match Global.body_of_constant_body opaque_access cb with
                | None -> None
-               | Some (b, _, _) when is_opaque_data && opaque_data_too_big b ->
+               | Some (b, _, _) when is_opaque_data && (opaque_data_named key || opaque_data_too_big b) ->
                  prerr_endline ("ROCQ2LEAN_OPAQUE_DATA_INTERFACE " ^ key); None
                | Some (b, _, _) -> Some (EConstr.to_constr sigma (extract_proofs ~keep_constructors ~beta_constructors env0 sigma mk (EConstr.of_constr b)))
            in
@@ -1444,7 +1457,25 @@ let statement_env ?(follow = true) ~opaque_access st env0 roots =
             | _ -> ());
            (ty', obls_ty, body', obls, env', check, checked, is_proof, is_opaque_data)
          in
-         let first = prepare false in
+         let limited prep =
+           let secs = Option.bind (Sys.getenv_opt "ROCQ2LEAN_OPAQUE_DATA_SECONDS") float_of_string_opt in
+           let opq () = (not (proof_valued env0 c))
+             && (match (Environ.lookup_constant c (Global.env ())).Declarations.const_body with
+                 | Declarations.OpaqueDef _ -> true | _ -> false | exception Not_found -> false) in
+           match secs with
+           | Some s when s > 0. && not (Hashtbl.mem opaque_data_forced key) && opq () ->
+             let t0 = Unix.gettimeofday () in
+             (match Control.timeout s prep () with
+              (* the time-out may have been caught inside, as a refusal *)
+              | Ok r when Unix.gettimeofday () -. t0 < s -> r
+              | _ ->
+                prerr_endline ("ROCQ2LEAN_OPAQUE_DATA_TIMEOUT " ^ key);
+                Hashtbl.replace opaque_data_forced key ();
+                Hashtbl.remove st.deferred_guard key;
+                prep ())
+           | _ -> prep ()
+         in
+         let first = limited (fun () -> prepare false) in
          let (ty', obls_ty, body', obls, env', check, checked, is_proof, is_opaque_data) =
            match first with
            | (_, _, _, _, _, _, None, _, _) -> first
@@ -1452,12 +1483,12 @@ let statement_env ?(follow = true) ~opaque_access st env0 roots =
              (* Keep the existing artifact when it already checks. Only a failed
                 preparation retries with constructor terms visible to conversion.
                 Both attempts must pass the same source kernel checks. *)
-             let second = prepare true in
+             let second = limited (fun () -> prepare true) in
              match second with
              | (_, _, _, _, _, _, None, _, _) -> second
              | _ ->
                (* only definitions that both preparations refuse *)
-               let third = prepare ~beta_constructors:true true in
+               let third = limited (fun () -> prepare ~beta_constructors:true true) in
                match third with
                | (_, _, _, _, _, _, None, _, _) -> third
                | _ -> first
@@ -1799,9 +1830,23 @@ let quality_dispatch_env ~opaque_access env0 roots =
     ignore (Typeops.infer_type e cb.Declarations.const_type);
     match cb.Declarations.const_body with
     | Declarations.Def b ->
-      let inferred = (Typeops.infer e b).Environ.uj_type in
-      if Conversion.conv_leq e inferred cb.Declarations.const_type <> Ok () then
-        CErrors.user_err Pp.(str ("quality dispatch does not preserve source typing: " ^ const_key c))
+      let why =
+        try
+          let inferred = (Typeops.infer e b).Environ.uj_type in
+          if Conversion.conv_leq e inferred cb.Declarations.const_type <> Ok () then
+            Some "quality dispatch does not preserve source typing"
+          else None
+        with ex when CErrors.noncritical ex ->
+          Some ("quality dispatch: the dispatched body is not accepted by the kernel: "
+                ^ (try String.sub (Pp.string_of_ppcmds (CErrors.print ex)) 0 300 with _ -> Pp.string_of_ppcmds (CErrors.print ex)))
+      in
+      (match why with
+       | None -> ()
+       | Some w ->
+         let key = const_key c in
+         prerr_endline ("ROCQ2LEAN_QUALITY_DISPATCH_REFUSED " ^ key);
+         Hashtbl.replace quality_refused key w;
+         env := Environ.add_constant c { cb with Declarations.const_body = Declarations.Undef None } !env)
     | _ -> ()) !checks;
   !env, (List.sort compare (Hashtbl.fold (fun key f acc -> (key, f) :: acc) families [])), branches, changed
 
