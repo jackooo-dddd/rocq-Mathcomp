@@ -4,7 +4,7 @@ import Rocq2Lean.Command
 import Rocq2Lean.Sha256
 
 /-!
-# `#rocq2lean_assemble`
+# `#rocq2lean_assemble` (docs/ASSEMBLY.md)
 
 `#rocq2lean_assemble "source.ndjson" "<ir sha256>" "contract.json" "<sha256>" "validated_report.json"
 "<sha256>" "proofs.json" "<sha256>" "assembly_report.json"` runs in a module that imports the validated

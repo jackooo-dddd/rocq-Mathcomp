@@ -24,7 +24,7 @@ namespace Rocq2Lean
 open Lean Meta
 open IR (SortIR LevelExpr AName IndRef Relevance)
 
-/-- the steps of `Meta.check` in the same order, with one pass over each application spine. -/
+/-- D7: the steps of `Meta.check` in the same order, with one pass over each application spine. -/
 partial def checkFast (e : Expr) (shallow : Bool := false) : MetaM Unit := do
   if (← IO.getEnv "ROCQ2LEAN_CHECK_DEFAULT_FIRST") == some "1" then
     let s ← saveState
@@ -263,9 +263,9 @@ inductive UnivRule where
   (source template polymorphism, where Rocq computes the level from the arguments). -/
   | templateFromArg (arg : Nat)
   /-- A generated inductive whose source global levels became `n` Lean universe parameters
-: references get fresh level metavariables, solved by
+  (docs/UNIVERSE_TRANSLATION.md, R2T/R5): references get fresh level metavariables, solved by
   Lean's unifier from the arguments and re-checked (template levels: determined by the template
-  parameters' sorts, R5; other global levels: against the native universe graph). -/
+  parameters' sorts, R5; other global levels: R3 against the native universe graph). -/
   | params (n : Nat) (template : Bool)
   deriving Repr, Inhabited, BEq
 
@@ -283,9 +283,9 @@ structure IndTarget where
   /-- A primitive record translated to a structure-like inductive (projections allowed). -/
   isStructure : Bool := false
   /-- Indices of the universe parameters that are template levels (R5: instantiated from the
-  arguments); the others are generalized non-template levels (at references). -/
+  arguments); the others are generalized non-template levels (R3 at references). -/
   templateLevelIdx : Array Nat := #[]
-  /-- number of non-uniform source parameters (after the uniform ones); in Lean they are the
+  /-- M6: number of non-uniform source parameters (after the uniform ones); in Lean they are the
   first indices of the inductive (Rocq's case binds them as parameters: convoy lowering). -/
   nonUniform : Nat := 0
   /-- R6-I: explicit source universe variables preceding generalized global levels. -/
@@ -308,26 +308,26 @@ structure GEnv where
   constLevels : Std.HashMap String Nat := {}
   /-- Source global level of each universe parameter of each accepted constant, by target name. -/
   constGlobals : Std.HashMap Name (Array String) := {}
-  /-- inductive generality rule: for an accepted inductive type (by target name), the source
-  levels that occur in its declaration only in its result sort (and its own inductive generality rule implicit levels). -/
+  /-- R3G-F (docs/RESULT_SORT_LEVELS.md): for an accepted inductive type (by target name), the source
+  levels that occur in its declaration only in its result sort (and its own R3G-F implicit levels). -/
   resultOnly : Std.HashMap Name (Array String) := {}
-  /-- inductive generality rule: for each translated source declaration, the result-sort implicit levels of the blocks in its
+  /-- R3G-F: for each translated source declaration, the result-sort implicit levels of the blocks in its
   dependency closure (itself included). A declaration reads these minimally where they are implicit;
   the set depends only on the declaration's own dependencies, never on unrelated blocks. -/
   rsClosure : Std.HashMap String (Std.HashSet String) := {}
-  /-- R-CARRIER P1: the parameter carrier levels of every exported block
+  /-- R-CARRIER P1 (docs/CARRIER_LEVELS.md): the parameter carrier levels of every exported block
   (`Split.carrierLevels`), computed once from the source; read minimally in every R2F reading. -/
   carrierSet : Std.HashSet String := {}
-  /-- (narrowed): (carrier, other level of the same block) pairs (`Split.decoupledPairs`). -/
+  /-- R-CARRIER P1 (narrowed): (carrier, other level of the same block) pairs (`Split.decoupledPairs`). -/
   decoupled : Std.HashSet (String × String) := {}
-  /-- read the implicit top levels of an inductive block minimally (`rsMinimalFor`). -/
+  /-- M32: read the implicit top levels of an inductive block minimally (`rsMinimalFor`). -/
   topMinimal : Bool := false
-  /-- implicit levels with several free classes in a declaration's type are named per class. -/
+  /-- R-CARRIER P2: implicit levels with several free classes in a declaration's type are named per class. -/
   carrierSplit : Bool := true
-  /-- per target, the universe-parameter positions that are copies (`l__c<k>`): an argument
-  there stands for an argument `a ≤ l`, never for a shared `l` itself (entailment, no coherence). -/
+  /-- R-CARRIER P2: per target, the universe-parameter positions that are copies (`l__c<k>`): an argument
+  there stands for an argument `a ≤ l`, never for a shared `l` itself (R3 entailment, no coherence). -/
   copyPositions : Std.HashMap Name (Array Bool) := {}
-  /-- Template levels of the translated template inductives (R5, exempt from level rule). -/
+  /-- Template levels of the translated template inductives (R5, exempt from R3). -/
   templateLevels : Std.HashSet String := {}
   /-- Native universe facts of the export. -/
   facts : IR.UniverseFacts := { levels := #[], relations := #[] }
@@ -341,10 +341,10 @@ structure GEnv where
   /-- R8: motive levels of accepted constants (target name ↦ source levels whose parameter is a
   sort level, `Type@{l} ↦ Sort u_l`). -/
   admitting : Std.HashMap Name (Array String) := {}
-  /-- source bodies of the export's transparent monomorphic constants (δβ-inlining of a
+  /-- M6: source bodies of the export's transparent monomorphic constants (δβ-inlining of a
   constant to which a fixpoint passes itself, `inlineRecArgs`). -/
   irBodies : Std.HashMap String IR.Term := {}
-  /-- transparent monomorphic constants with a `Set`-motive binder (`P: … → Set`), whose uses at
+  /-- M6: transparent monomorphic constants with a `Set`-motive binder (`P : … → Set`), whose uses at
   a `Prop`-valued family (Rocq's `Prop ≤ Set`) can only be translated through their body. -/
   setMotive : Std.HashSet String := {}
   /-- C9: structure instances on families, `(T' : T → struct)`, with a body. -/
@@ -352,7 +352,7 @@ structure GEnv where
   /-- Entry 14: erasing polymorphic definitions (`erasingPolyBody?`) and their bodies. -/
   erasingPoly : Std.HashMap String IR.Term := {}
   computingTypes : Std.HashMap String IR.Term := {}
-  /-- Rule Q-a: phantom definitions (`phantomDefPairs?`) and their
+  /-- Rule Q-a (docs/PHANTOM_SORT.md): phantom definitions (`phantomDefPairs?`) and their
   (sort parameter, value parameter) index pairs. -/
   phantomDefs : Std.HashMap String (Array (Nat × Nat)) := {}
   /-- Rule Q-a: the phantom definitions that are proofs of phantom checks (HB's `id_phant`). -/
@@ -362,18 +362,18 @@ structure GEnv where
   unfolding one of them, so only terms mentioning one can need a coercion. -/
   liftReach : Std.HashSet String := {}
   liftTargets : Std.HashSet Name := {}
-  /-- Timing: the attempts of the declaration being translated (tier label, ms, status). -/
+  /-- Timing (entry 14): the attempts of the declaration being translated (tier label, ms, status). -/
   tierLog : Option (IO.Ref (Array (String × Nat × String))) := none
   /-- Time budget (seconds) of the attempts on the current declaration. -/
   declSeconds : Nat := 90
   /-- Option ROCQ2LEAN_VALUE_SORT=1: a type-valued definition may take its value's sort also when its
-  declared result sort has no global level of its own (value-sort rule). -/
+  declared result sort has no global level of its own (R2B-V). -/
   valueSort : Bool := false
-  /-- Option ROCQ2LEAN_LIFT_AT_SOURCE (comma-separated names): definitions of a proposition that are
+  /-- Option ROCQ2LEAN_LIFT_AT_SOURCE (comma-separated names, D52): definitions of a proposition that are
   declared in `Type`, their value wrapped in `PULift`. -/
   liftAtSource : Array String := #[]
-  /-- protected public interface:
-  these declarations keep their full source statement — no result-sort lowering and no Prop-level rule
+  /-- P0: protected public interface (pinned Prosa/Classic inventory, bound in the export contract):
+  these declarations keep their full source statement — no R2B-S result-sort lowering and no R2B-P
   specialization of a statement level — whether they are requested roots or dependencies. -/
   protectedNames : Std.HashSet String := {}
   /-- Statement mode: constants available only as statements (theorems, extracted obligations, opaque
@@ -382,24 +382,24 @@ structure GEnv where
   leafStmt : Std.HashMap String (Name × Array String) := {}
   /-- Opt-in: opaque data whose body has no accepted translation is used through its type only. -/
   interfaceFallback : Bool := false
-  /-- unproved prerequisites are global axioms `RocqPremise.*`, not arguments. -/
+  /-- D9: unproved prerequisites are global axioms `RocqPremise.*`, not arguments. -/
   globalPrem : Bool := false
-  /-- the level instances of global premises used so far in the attempt at hand. -/
+  /-- D10: the level instances of global premises used so far in the attempt at hand. -/
   premInst : Option (IO.Ref (Array (Name × List Level))) := none
   /-- Rule H: the targets of `leafStmt` (proof tasks' statements, the types of prerequisite hypotheses). -/
   leafStmtTargets : Std.HashSet Name := {}
   /-- Statement mode: definitions validated as pending artifacts (`RocqPending.*`, abstracted over the
   unproved prerequisites they need): source key ↦ (artifact, its hypotheses as leaf keys, in order). -/
   pendingDefs : Std.HashMap String (Name × Array String) := {}
-  /-- Statement mode (the IR header's mode): enables the statement-mode-only rules (pick on a
+  /-- Statement mode (the IR header's mode): enables the statement-mode-only rules (R3G pick on a
   level some of whose arguments are already determined expressions). -/
   stmtMode : Bool := false
-  /-- Assembly: the validated statement library is imported; a declaration it
+  /-- Assembly (docs/ASSEMBLY.md): the validated statement library is imported; a declaration it
   already contains is matched against the imported one (identical, or rejected) instead of added. -/
   reuseExisting : Bool := false
   deriving Inhabited
 
-/-- accessibility lowering (`transFixAcc`): the recursive calls of the fixpoint being lowered.
+/-- M6 accessibility lowering (`transFixAcc`): the recursive calls of the fixpoint being lowered.
 Inside `Acc.rec`'s minor premise the decreasing argument is the proof component of the carrier
 element `s`; a call `f … a …` becomes `ih ⟨j, a⟩ ?c …`, where `?c : R ⟨j, a⟩ s` is filled once the
 call-graph relation `R` is known (`sites` records each call's local context, pair and hole). -/
@@ -433,7 +433,7 @@ structure AccSite where
   recursive results of a lowered match's minor premises); left out of the call contexts. -/
   hidden : Option (IO.Ref (Array FVarId)) := none
 
-/-- course-of-values recursion (`transFix` in `cov` mode): the fixpoint being lowered and the
+/-- M6 course-of-values recursion (`transFix` in `cov` mode): the fixpoint being lowered and the
 known results `r_z : Motive' z` (`Motive' z = PProd (M z) (Below z)`) of its subterms `z`; a
 `match` on such a `z` carries `r_z` into its branches (`transCaseCov`). -/
 structure CovSite where
@@ -449,11 +449,11 @@ structure CovSite where
 
 structure TCtx where
   genv : GEnv
-  /-- course-of-values recursion (see `CovSite`). -/
+  /-- M6 course-of-values recursion (see `CovSite`). -/
   cov : Option CovSite := none
-  /-- the accessibility-lowered fixpoint whose recursive calls are being translated. -/
+  /-- M6: the accessibility-lowered fixpoint whose recursive calls are being translated. -/
   accSite : Option AccSite := none
-  /-- ι-generalized fix lowering: inside minor `k`, the decreasing argument is the constructor
+  /-- M6 ι-generalized fix lowering: inside minor `k`, the decreasing argument is the constructor
   application `C_k fields`; a `match` whose scrutinee translates to exactly that application is
   ι-reduced to its branch `k` (with the branch's fields := `fields`). Entries: (C_k fields, k, fields). -/
   iota : Array (Expr × Nat × Array Expr) := #[]
@@ -467,11 +467,11 @@ structure TCtx where
   factReduce : Bool := false
   /-- R8: own levels translated as sort levels (`Type@{l + n} ↦ Sort (u_l + n)`, admitting Prop). -/
   admitLevels : Array String := #[]
-  /-- level rule↓ (cumulativity tier): references take fresh level metavariables even for levels shared with
+  /-- R3↓ (cumulativity tier): references take fresh level metavariables even for levels shared with
   the declaration, so Lean's unifier instantiates them at their arguments' levels (`PolC.{0} Z` where
-  Rocq uses `PolC@{l} Z` with `Z : Set ≤ Type@{l}`); each argument is checked not to raise . -/
+  Rocq uses `PolC@{l} Z` with `Z : Set ≤ Type@{l}`); each argument is checked not to raise (R3). -/
   lowerShared : Bool := false
-  /-- Coherence by unification: references take a fresh level
+  /-- Coherence by unification (docs/COHERENCE_READINGS.md §6): references take a fresh level
   metavariable per occurrence for a level shared with the declaration, recorded here with its source
   level; after translation, every one left free is bound back to the declaration's own variable for it
   (`rebindShared`), so only typing (e.g. a referenced definition's R2F reading `max (u_l, …)`) gives an
@@ -491,10 +491,10 @@ structure TCtx where
   hyps : Option (IO.Ref (Array (MVarId × String))) := none
   /-- The source key of the declaration being translated (names translator-generated leaves). -/
   declKey : String := ""
-  /-- retry tier: a prerequisite hypothesis is reused only at a type equal *without* assigning any
+  /-- P3 retry tier: a prerequisite hypothesis is reused only at a type equal *without* assigning any
   level metavariable (each other use gets its own hypothesis; duplicates are collapsed after solving). -/
   hypExact : Bool := false
-  /-- Rule P, term level: where a cast or an application argument mismatches
+  /-- Rule P, term level (docs/PROP_LIFT.md §3): where a cast or an application argument mismatches
   only by a lift, `PULift.up` / `PULift.down` is inserted (counted here; `none` outside rule P's tier). -/
   propCoerce : Option (IO.Ref Nat) := none
   typeCoerce : Bool := false
@@ -537,7 +537,7 @@ def liftMeta {α} (x : MetaM α) : TransM α := fun _ => ExceptT.lift x
 /-! ## Names -/
 
 /-- Lean name for a source key: `Rocq.` followed by its file components, module fields and
-identifier. -/
+identifier (see `docs/IR_SPEC.md`, "Keys"). -/
 def targetName (key : String) : Name :=
   let comps := (key.splitOn "/").flatMap (·.splitOn ".")
   comps.foldl Name.str `Rocq
@@ -567,7 +567,7 @@ def binderName (n : AName) : Name :=
 
 /-! ## Universes -/
 
-/-- inductive generality rule: the result-sort implicit levels in the dependency closure of `deps` (source names). -/
+/-- R3G-F: the result-sort implicit levels in the dependency closure of `deps` (source names). -/
 def GEnv.rsOfDeps (genv : GEnv) (deps : Array String) : Std.HashSet String :=
   deps.foldl (fun acc d => ((genv.rsClosure[d]?).getD {}).fold (·.insert ·) acc) {}
 
@@ -581,7 +581,7 @@ partial def entails (f : IR.UniverseFacts) (a b : String) (k : Nat) : Bool :=
   -- the strict successors of `a` are exactly the `c` with `a < c` (indexed once per export)
   else (f.succs a).any fun c => entails f c b (k - 1)
 
-/-- R2⁺: drop a summand `Set + k` of an algebraic universe when
+/-- R2⁺ (docs/UNIVERSE_TRANSLATION.md): drop a summand `Set + k` of an algebraic universe when
 another summand `l + j` is at least as large under the native facts (`k ≤ j`, every level being
 ≥ `Set`, or `Set + (k - j) ≤ l` entailed). In Rocq the two universes are *equal*; in Lean the
 dropped summand would be a sort floor that the value need not reach (Rocq types `Prop` at
@@ -628,7 +628,7 @@ def transTypeLevel (u : Array LevelExpr) : TransM Level := do
 
 /-- R6: Lean level of one level of a source universe instance (the *level*, not the sort above it):
 `Set ↦ 0`, `var i ↦ v_i`, a global level ↦ the referring declaration's own variable for it
-(solved levels; it is one of its own levels). Consistent with `transTypeLevel`: `Type@{l} ↦ Sort (ι l + 1)`. -/
+(R2S; it is one of its own levels). Consistent with `transTypeLevel`: `Type@{l} ↦ Sort (ι l + 1)`. -/
 def transInstLevel : IR.Level → TransM Level
   | .set => pure .zero
   | .var i => do
@@ -642,7 +642,7 @@ def transInstLevel : IR.Level → TransM Level
     match (← read).globalLevels[n]? with
     | some l =>
       -- (an instance level stays the image of the source level: the audit requires exactly that; an
-      -- erasing polymorphic definition is δβ-inlined instead)
+      -- erasing polymorphic definition is δβ-inlined instead, entry 14)
       pure l
     | none => failT "UNSUPPORTED_FEATURE" s!"global universe {n} in an instance is not generalized for this declaration"
 
@@ -679,33 +679,33 @@ def lookupSourceInd (i : IndRef) (args : Array IR.Term) : TransM IndTarget := do
   lookupInd i
 
 
-/-- source level of each fresh reference-level metavariable (reset per declaration). -/
-initialize refLevelOcc: IO.Ref (List (LMVarId × String)) ← IO.mkRef []  -- newest first
+/-- M17b: source level of each fresh reference-level metavariable (reset per declaration). -/
+initialize refLevelOcc : IO.Ref (List (LMVarId × String)) ← IO.mkRef []  -- newest first (M30)
 
 /-- Universe arguments at a reference to a declaration whose parameters stand for the source global
 levels `globals` (in parameter order): a level that is also one of the referring declaration's own
 levels is *the same level* in monomorphic Rocq, so the reference uses the referring declaration's
-own variable for it (coherence by construction, level rule/solved levels); any other level gets a fresh metavariable,
-solved from the arguments and checked by level rule (no raising). -/
+own variable for it (coherence by construction, R3/R2S); any other level gets a fresh metavariable,
+solved from the arguments and checked by R3 (no raising). -/
 def sharedOrFreshLevels (globals : Array String) (target : Name := .anonymous) : TransM (List Level) := do
   if (← read).genv.facts.zeroAll then
     let f := (← read).genv.facts
     return globals.toList.map fun l => Level.ofNat (f.fixedValue l)
   let own := (← read).globalLevels
   let zs := (← read).genv.facts.zeroSet
-  -- proofs of phantom checks get fresh levels per occurrence
+  -- M6: proofs of phantom checks get fresh levels per occurrence
   let tgt := target.toString
   if !target.isAnonymous && (← read).genv.phantomProofs.toList.any (fun p => tgt.endsWith p || tgt.endsWith (p ++ ".statement")) then
     return ← globals.toList.mapM fun l => do
       let v ← liftMeta mkFreshLevelMVar
       if let .mvar m := v then refLevelOcc.modify ((m, l) :: ·)
       pure v
-  -- (coherence by unification first, also on the level rule↓ tier: the occurrences are recorded and rebound)
+  -- (coherence by unification first, also on the R3↓ tier: the occurrences are recorded and rebound)
   if let some ref := (← read).sharedFresh then
     return ← globals.toList.mapM fun l => do
       let v ← liftMeta mkFreshLevelMVar
       -- (every occurrence is recorded, own or not: a class whose lowest level is not an own level is
-      -- left to generality rule, `rebindShared`)
+      -- left to R3G, `rebindShared`)
       if let .mvar m := v then unless zs.contains l do ref.modify (·.push (m, l))
       pure v
   if (← read).lowerShared then
@@ -718,7 +718,7 @@ def sharedOrFreshLevels (globals : Array String) (target : Name := .anonymous) :
   globals.toList.mapM fun l => match (if zs.contains l then none else own[l]?) with
     | some v =>
       -- R8's Sort parameter is one above the ordinary Type parameter for
-      -- the same source level. independently checks this convention.
+      -- the same source level. R3 independently checks this convention.
       pure (if calleeAdmit.contains l && !callerAdmit.contains l then v.succ else v)
     | none => do
       let v ← liftMeta mkFreshLevelMVar
@@ -732,7 +732,7 @@ def levelsOf (n : Name) : TransM (List Level) := do
   | some gs => sharedOrFreshLevels gs n
   | none => pure []
 
-/-- run `x` with a budget of its own (environment variable `var`, thousands of heartbeats,
+/-- M8/M9: run `x` with a budget of its own (environment variable `var`, thousands of heartbeats,
 default `dflt`); `none`, with the state from before restored, when the budget runs out. -/
 def withOwnBudget {α : Type} (var : String) (dflt : Nat) (x : MetaM α) : MetaM (Option α) := do
   let hb := ((← IO.getEnv var).bind String.toNat?).getD dflt
@@ -745,7 +745,7 @@ def withOwnBudget {α : Type} (var : String) (dflt : Nat) (x : MetaM α) : MetaM
 one shared hypothesis per leaf (a data leaf such as an opaque interface must be the same term
 everywhere it occurs), created at its first use with type `d`. -/
 def hypFor (ref : IO.Ref (Array (MVarId × String))) (l : String) (d : Expr) : TransM Expr := do
-  -- P3: one hypothesis per *instance* of a prerequisite — an existing
+  -- P3 (ITERATION_LOG entry 8): one hypothesis per *instance* of a prerequisite — an existing
   -- hypothesis of the leaf is reused only at its own type (definitional equality, which may still
   -- unify free universe levels of the use with it); a prerequisite needed at another instance gets its
   -- own hypothesis `h_<leaf>__<k>`. A hypothesis is never reused at a different type.
@@ -763,7 +763,7 @@ def hypFor (ref : IO.Ref (Array (MVarId × String))) (l : String) (d : Expr) : T
       return false
     | _, _ => isDefEq t d
   let exact := (← read).hypExact
-  -- (exact reuse of the same statement constant: levels without assignment, then the arguments; the
+  -- (M2: exact reuse of the same statement constant: levels without assignment, then the arguments; the
   -- statement itself is never unfolded)
   let sameExact (t : Expr) : MetaM Bool := withNewMCtxDepth do
     match t.getAppFn, d.getAppFn with
@@ -880,7 +880,7 @@ def univArgs (mind : String) (t : IndTarget) (u : Array IR.Level) (args : Array 
       | some gs => if gs.size == n then sharedOrFreshLevels gs target else liftMeta do (List.range n).mapM fun _ => mkFreshLevelMVar
       | none => liftMeta do (List.range n).mapM fun _ => mkFreshLevelMVar
     | .params n true =>
-      -- template levels: fresh (R5, from the arguments); other levels: shared or fresh 
+      -- template levels: fresh (R5, from the arguments); other levels: shared or fresh (R3)
       let gs := (← read).genv.constGlobals[target]?.getD #[]
       let own := (← read).globalLevels
       (List.range n).mapM fun k => do
@@ -890,9 +890,9 @@ def univArgs (mind : String) (t : IndTarget) (u : Array IR.Level) (args : Array 
           | none => liftMeta mkFreshLevelMVar
     | .templateFromArg k =>
       if h : k < args.size then
-        -- The level may still contain metavariables (proof-local levels, minimal-level rule; references to
+        -- The level may still contain metavariables (proof-local levels, R2B; references to
         -- generalized constants): they are solved with the rest of the declaration (`solveLevels`),
-        -- and any left unassigned must be justified (level rule′).
+        -- and any left unassigned must be justified (R3′).
         let l ← liftMeta (do instantiateLevelMVars (← getLevel args[k]))
         pure [l.normalize]
       else
@@ -962,7 +962,7 @@ def peelLams : IR.Term → Array (AName × IR.Term) × IR.Term
 def recursorOf (iname : Name) (nested : Bool := false) : TransM RecursorVal := do
   match (← getEnv).find? (iname.str "rec") with
   | some (.recInfo rv) =>
-    -- a nested (single-type) inductive only where the caller supplies trivial auxiliary
+    -- M6: a nested (single-type) inductive only where the caller supplies trivial auxiliary
     -- motives and minors (`auxMotives`, `auxMinors`)
     let isNested := match (← getEnv).find? iname with
       | some (.inductInfo iv) => iv.isNested && iv.all.length == 1
@@ -981,7 +981,7 @@ def mainMinors (iname : Name) : TransM Nat := do
   | some (.inductInfo iv) => return iv.ctors.length
   | _ => failT "TRANSLATION_FAILED" s!"{iname} is not an inductive type"
 
-/-- nested inductives with trivial auxiliary eliminations: after the main motive, Lean's recursor
+/-- M6 nested inductives with trivial auxiliary eliminations: after the main motive, Lean's recursor
 of a nested inductive takes one motive per auxiliary type (`List ZArithProof`), and after the main
 minors one minor per auxiliary constructor. When no recursion goes through the nesting they are
 `λ …, PUnit` and `λ …, PUnit.unit` (at the motive's level). Consumed from `ty`. -/
@@ -1042,14 +1042,14 @@ def minorTelescope {α} (minorTy : Expr) (nfields : Nat) (iname : Name) (params 
       let t ← whnf t
       unless block.any (t.getAppFn.isConstOf ·) && t.getAppNumArgs ≥ params.size do return false
       (t.getAppArgs.extract 0 params.size).zip params |>.allM fun (a, b) => isDefEq a b
-    -- a functional recursive field `y: ∀ zs, I params idx` (Acc's `∀ y, R y x → Acc y`) has the
+    -- M6: a functional recursive field `y : ∀ zs, I params idx` (Acc's `∀ y, R y x → Acc y`) has the
     -- recursive result `ih : ∀ zs, motive idx (y zs)`
     let mut recFields := #[]
     for y in fields do
       let yt ← liftMeta do inferType y
       let functional ← liftMeta do forallTelescopeReducing yt fun zs body => do
         return !zs.isEmpty && (← isRec body)
-      -- nested inductive: a field of an auxiliary type (`List I`) also has a recursive result
+      -- M6 nested inductive: a field of an auxiliary type (`List I`) also has a recursive result
       let nestedField ← liftMeta do
         let some (.inductInfo iv) := (← getEnv).find? iname | return false
         return iv.isNested && ((← instantiateMVars yt).find? fun e => block.any (e.isConstOf ·)).isSome
@@ -1088,7 +1088,7 @@ partial def changedParams (t : IR.Term) (nl r depth : Nat) (acc : Std.HashSet Na
   | _ => acc
 
 
-/-! ## IR substitution (δβ-inlining of higher-order recursive uses) -/
+/-! ## M6: IR substitution (δβ-inlining of higher-order recursive uses) -/
 
 /-- Map the free `rel`s of an IR term: `f i k` for `rel i` with `i ≥ k` (`k` binders above). -/
 partial def IR.Term.mapRels (f : Nat → Nat → IR.Term) (t : IR.Term) (k : Nat := 0) : IR.Term :=
@@ -1282,7 +1282,7 @@ def computingTypeBody? (c : IR.ConstantDecl) : Option IR.Term := do
   unless ds.size == 1 do none
   some b
 
-/-- Rule T: one body, and no constructor argument or index mentions the block.
+/-- Rule T (docs/COINDUCTIVE.md): one body, and no constructor argument or index mentions the block.
 The arguments are stored innermost first: `args[k]` lies under the block, the `npars` parameters and the
 `args.size - 1 - k` earlier arguments; the indices under all arguments. -/
 def nonRecursiveBlock (i : IR.InductiveDecl) : Bool :=
@@ -1294,7 +1294,7 @@ def nonRecursiveBlock (i : IR.InductiveDecl) : Bool :=
       return ok) &&
     c.indices.all fun x => !x.mentionsRels (c.args.size + i.npars) i.bodies.size
 
-/-- Rule Q-a: a *phantom definition* is a transparent monomorphic constant whose
+/-- Rule Q-a (docs/PHANTOM_SORT.md): a *phantom definition* is a transparent monomorphic constant whose
 body, after its λs, is a chain of non-dependent products of `phantom X x` (Corelib's
 `ssreflect_rw.phantom : ∀ T : Type, T → Prop`, one constructor without fields), each `X` a λ-bound
 parameter whose type is a sort and `x` a λ-bound parameter of type `X` (HB's
@@ -1526,7 +1526,7 @@ partial def computeSourceTypes (bodies : Std.HashMap String IR.Term) (t : IR.Ter
     let (v,u) := go v; (.proj i np arg v,u)
   | _ => (t,{})
 
-/-- does the term mention a constant that satisfies `p`? (each shared subterm is visited once) -/
+/-- M50: does the term mention a constant that satisfies `p`? (each shared subterm is visited once) -/
 unsafe def mentionsConstImpl (p : String → Bool) (t : IR.Term) : Bool := (go t {}).1
 where
   go (t : IR.Term) (seen : Std.HashSet USize) : Bool × Std.HashSet USize :=
@@ -1554,7 +1554,7 @@ where
 @[implemented_by mentionsConstImpl]
 opaque mentionsConst (p : String → Bool) (t : IR.Term) : Bool
 
-/-- δ-inlining of `Set`-motive constants (a last tier): every application of a constant of
+/-- M6 δ-inlining of `Set`-motive constants (a last tier): every application of a constant of
 `names` is replaced by its source body β-reduced with the arguments (definitional). Returns the
 term and the names actually inlined. -/
 partial def inlineConstsCore (bodies : Std.HashMap String IR.Term) (names : Std.HashSet String) (t : IR.Term)
@@ -1596,7 +1596,7 @@ def inlineConsts (bodies : Std.HashMap String IR.Term) (names : Std.HashSet Stri
     (fuel : Nat := 8) : IR.Term × Std.HashSet String :=
   if mentionsConst names.contains t then inlineConstsCore bodies names t fuel else (t, {})
 
-/-- δβ-inlining of higher-order recursive uses (Ring_polynom `Padd` passes itself to `PaddI` and
+/-- M6 δβ-inlining of higher-order recursive uses (Ring_polynom `Padd` passes itself to `PaddI` and
 `PaddX`; Tauto `xcnf` passes `xcnf TX AF` to `mk_and`): in the body of a fixpoint block, an
 application `c args` of a transparent monomorphic constant `c` some argument of which uses a function
 of the block other than in a full call (`partialRecUse`) is replaced by `c`'s source body β-reduced with `args` (δβ,
@@ -1698,7 +1698,7 @@ partial def IR.Term.zetaAll (t : IR.Term) : IR.Term :=
   | .cofix ds idx => .cofix (ds.map fun (n, ty, b, r) => (n, go ty, go b, r)) idx
   | _ => t
 
-/-- does `t` contain a beta-redex, or a match on a constructor application (also through a `let`)? -/
+/-- M25: does `t` contain a beta-redex, or a match on a constructor application (also through a `let`)? -/
 partial def IR.Term.hasBetaIotaRedex (t : IR.Term) : Bool :=
   let go (u : IR.Term) := u.hasBetaIotaRedex
   match t with
@@ -1727,7 +1727,7 @@ def unfoldFixBody (bodies : Std.HashMap String IR.Term) (body : IR.Term) (rarg :
       else none
   under body 0
 
-/-! ## accessibility lowering (structural recursion on a proof, into data) -/
+/-! ## M6: accessibility lowering (structural recursion on a proof, into data) -/
 
 /-- `⟨j, a⟩ : Σ' i, I params i` (an inductive with one index) or `a` itself (no index). -/
 def accMk (hasIdx : Bool) (idxTy fam : Expr) (idxLvl : Level) (j a : Expr) : Expr :=
@@ -2058,7 +2058,7 @@ partial def accWalk {α} (fty : Expr) (n rarg : Nat) (P : Array Expr) (idxPos : 
   else if i == rarg then go sndS fresh
   else withLocalDecl nm bi d fun q => go q (fresh.push q)
 
-/-- mutual fixpoints: component `j` of a right-nested `PProd C₀ (PProd C₁ … C_{n-1})`. -/
+/-- M6 mutual fixpoints: component `j` of a right-nested `PProd C₀ (PProd C₁ … C_{n-1})`. -/
 def pprodProj (e : Expr) (j n : Nat) : Expr := Id.run do
   let mut e := e
   for _ in [0:j] do e := .proj ``PProd 1 e
@@ -2142,7 +2142,7 @@ partial def withStructuralIndices (idx : Array Expr) (i : Nat) (zs : Array Expr)
 
 /-- The recursive result for a recursive call whose decreasing argument is `y`: `ih_y` for a direct
 recursive field `y`, or `ih_g zs` for an application `g zs` of a functional recursive field `g`
-. Also returns the indices of `y`'s type. -/
+(M6). Also returns the indices of `y`'s type. -/
 def recResultOf (fieldIH : Array (Expr × Expr × Array Expr)) (nparams : Nat) (y : Expr) (zs' : Array Expr) :
     TransM (Expr × Array Expr) := do
   if let some (_, ih, yIdx) := fieldIH.find? (·.1 == y) then return (ih, yIdx)
@@ -2164,7 +2164,7 @@ partial def withFixNames {α} (ns : Array Name) (tys : Array Expr) (i : Nat) (ac
   if h : i < ns.size then withLocalDecl ns[i] .default tys[i]! fun v => withFixNames ns tys (i + 1) (acc.push v) k
   else k acc
 
-/-- mutual fixpoints: replace each recursive call `f_i P… y rest` (any function of the block) by
+/-- M6 mutual fixpoints: replace each recursive call `f_i P… y rest` (any function of the block) by
 `(ih_y).i G' rest`, `ih_y` being the joint recursive result of the direct recursive field `y`. The
 other parameters before the decreasing argument must be unchanged (index variables: the field's
 indices). Any other occurrence of a block function is rejected. -/
@@ -2200,25 +2200,25 @@ partial def replaceRecCallsMutual (fs : Array FVarId) (P : Array Expr) (idxPos :
   | .fvar id => if fs.contains id then failT "UNSUPPORTED_FEATURE" "recursive function used other than in a call" else pure e
   | _ => pure e
 
-/-- the type of the (single) motive of the recursor `recC` at `params`. -/
+/-- M26: the type of the (single) motive of the recursor `recC` at `params`. -/
 def recMotiveType (recC : Expr) (params : Array Expr) : TransM Expr := do
   let .forallE _ d _ _ ← liftMeta do whnf (← instantiateForall (← inferType recC) params)
     | failT "TRANSLATION_FAILED" "recursor without a motive"
   return d
 
-/-- the indices in the type of `y`, a term of the inductive of `rv`. -/
+/-- M26: the indices in the type of `y`, a term of the inductive of `rv`. -/
 def indicesOf (rv : RecursorVal) (y : Expr) : TransM (Array Expr) := do
   if rv.numIndices == 0 then return #[]
   let a := (← liftMeta do whnf (← inferType y)).getAppArgs
   return a.extract rv.numParams a.size
 
-/-- course-of-values recursion: `Below := λ x, I.rec (λ _, Sort w) minors x` with
+/-- M6 course-of-values recursion: `Below := λ x, I.rec (λ _, Sort w) minors x` with
 `minor_k := λ fields belows, PProd (PProd (M f₁) b₁) (… (PProd (PProd (M f_n) b_n) PUnit))` over the
 recursive fields `f_i` (Lean's `below`; `w = max 1 u`, `M : I params → Sort u`). -/
 def mkCovBelow (iname : Name) (indLvls : List Level) (params : Array Expr) (rv : RecursorVal)
     (xty motiveM : Expr) (w : Level) : TransM Expr := do
   let recB := mkConst (iname.str "rec") (mkLevelSucc w :: indLvls)
-  -- with indices, `Below := λ idx x, I.rec (λ _ _, Sort w) minors idx x`
+  -- M26: with indices, `Below := λ idx x, I.rec (λ _ _, Sort w) minors idx x`
   let motTy ← recMotiveType recB params
   let motB ← if rv.numIndices == 0 then withLocalDecl `x .default xty fun z => bindFVars true #[z] (mkSort w)
     else forallTelescopeReducing motTy fun zs _ => bindFVars true zs (mkSort w)
@@ -2239,7 +2239,7 @@ def mkCovBelow (iname : Name) (indLvls : List Level) (params : Array Expr) (rv :
     return ← forallTelescopeReducing motTy fun zs _ => bindFVars true zs (mkAppN recB (params ++ #[motB] ++ minors ++ zs))
   withLocalDecl `x .default xty fun z => bindFVars true #[z] (mkAppN recB (params ++ #[motB] ++ minors ++ #[z]))
 
-/-- cast repair (proofs only). A Rocq cast `c: T` whose conversion needs a fixpoint to unfold
+/-- M6 cast repair (proofs only). A Rocq cast `c : T` whose conversion needs a fixpoint to unfold
 at open arguments (Ring_polynom `norm_aux_PEadd`: `norm_aux (PEadd pe1 pe2)` against its unfolded
 body) is not definitional for the recursor-based lowerings. When `T` is a proposition, `c` is
 transported along case analysis on free variables of `T`, until both sides are definitionally
@@ -2461,7 +2461,7 @@ def coerceArgs (f : Expr) (args : Array Expr) (cnt : IO.Ref Nat) (lifted : Std.H
     fty := b.instantiate1 a'
   return out
 
-/-- number of constructors. -/
+/-- D27: number of constructors. -/
 def iv0Ctors (env : Environment) (n : Name) : Nat := match env.find? n with | some (.inductInfo v) => v.ctors.length | _ => 0
 
 /-- A speculative representation conversion commits only on success. Restore
@@ -2574,13 +2574,13 @@ partial def liftCoerceValue (b cod : Expr) (cnt : IO.Ref Nat) (lifted : Std.Hash
           recTy := restTy.instantiate1 minor
         let out := mkAppN recC (fromParams.push motive ++ minors |>.push b)
         checkFast out
-        -- the change of branch (Prop branch to Type branch) counts as a transport
+        -- M22: the change of branch (Prop branch to Type branch) counts as a transport
         if iname != targetName then cnt.modify (· + 1)
         unless (← cnt.get) > before && (← isDefEq (← inferType out) cod) do return none
         return some out
     if let some mapped ← tryLiftConversion cnt attempt then return mapped
   if allowTypes then
-    -- an equality proof between values of a proposition, used at the equality of its lift
+    -- M23: an equality proof between values of a proposition, used at the equality of its lift
     let attempt : MetaM (Option Expr) := do
       let actual ← whnf bt
       let .const en els := actual.getAppFn | return none
@@ -2629,14 +2629,14 @@ partial def liftCoerceValue (b cod : Expr) (cnt : IO.Ref Nat) (lifted : Std.Hash
     return some (← mkLambdaFVars ys b2)
   return r.getD b
 
-/-- `liftCoerceValue` with a budget of its own; out of budget the value is kept unchanged. -/
+/-- M14: `liftCoerceValue` with a budget of its own; out of budget the value is kept unchanged. -/
 def liftCoerceValueB (v ty : Expr) (cnt : IO.Ref Nat) (lifted : Std.HashSet Name) (allowTypes : Bool := false) : MetaM Expr := do
   let c0 ← cnt.get
   match ← withOwnBudget "ROCQ2LEAN_COERCEALL_HB" 100000 (liftCoerceValue v ty cnt lifted allowTypes) with
   | some r => pure r
   | none => do cnt.set c0; pure v
 
-/-- `coerceArgs`, also for arguments that are functions with the wrapper inside. -/
+/-- D27: `coerceArgs`, also for arguments that are functions with the wrapper inside. -/
 def coerceArgsF (f : Expr) (args : Array Expr) (cnt : IO.Ref Nat) (lifted : Std.HashSet Name) : MetaM (Array Expr) := do
   let args ← coerceArgs f args cnt lifted
   let mut fty ← inferType f
@@ -2659,7 +2659,7 @@ def coerceArgsF (f : Expr) (args : Array Expr) (cnt : IO.Ref Nat) (lifted : Std.
     fty := b.instantiate1 a'
   return out
 
-/-- a scrutinee whose type has the wrapper inside the parameters of the inductive, converted to the type at `params`. -/
+/-- D27: a scrutinee whose type has the wrapper inside the parameters of the inductive, converted to the type at `params`. -/
 def coerceScrutinee (iname : Name) (params : Array Expr) (nidx : Nat) (scrut : Expr) (cnt : IO.Ref Nat) (lifted : Std.HashSet Name) : MetaM Expr := do
   let sty ← whnf (← instantiateMVars (← inferType scrut))
   let sargs := sty.getAppArgs
@@ -2690,7 +2690,7 @@ def applyTypeCoercions (f : Expr) (args : Array Expr) (cnt : IO.Ref Nat)
     out := mkApp out a'
   return out
 
-/-- `value: F x₁ … xₙ` where `F y₁ … yₙ` is expected and `xᵢ`, `yᵢ` agree only after case analysis on
+/-- M27: `value : F x₁ … xₙ` where `F y₁ … yₙ` is expected and `xᵢ`, `yᵢ` agree only after case analysis on
 variables they contain (Rocq unfolds a fixpoint at an open argument, `Pol (PEadd a b)` against
 `match a with …`; a course-of-values lowering does not reduce there). Each such argument is replaced along a
 generated proof of `xᵢ = yᵢ` (`castRepair`: case analysis, `rfl` at every leaf, no axiom) with `Eq.rec`, which
@@ -2768,10 +2768,10 @@ partial def trans (t : IR.Term) : TransM Expr := do
         | some b => pure b
         | none => do
           castStop.set true
-          failT "TRANSLATION_FAILED" "cast annotation: budget of the comparison used up "
+          failT "TRANSLATION_FAILED" "cast annotation: budget of the comparison used up (M54)"
       else liftMeta do isDefEq (← inferType c') ty'
     if ok then return c'
-    -- a proof whose cast needs a fixpoint's unfolding at open arguments (castRepair)
+    -- M6: a proof whose cast needs a fixpoint's unfolding at open arguments (castRepair)
     if ← liftMeta (isProp ty') then
       if let some r ← liftMeta (castRepair c' (← inferType c') ty' 3) then return r
     if let some cnt := (← read).propCoerce then
@@ -2834,7 +2834,7 @@ partial def trans (t : IR.Term) : TransM Expr := do
       bindFVars true #[x] b'
   | .app f args => withPath "app" do
     let args' ← args.mapIdxM fun k a => withPath s!"arg{k}" (trans a)
-    -- a recursive call of an accessibility-lowered fixpoint
+    -- M6: a recursive call of an accessibility-lowered fixpoint
     if let .rel i := f then
       if let some ac := (← read).accSite then
         let ls := (← read).locals
@@ -2883,7 +2883,7 @@ partial def trans (t : IR.Term) : TransM Expr := do
   | .case ind npar _ puinst pparams pctx pret scrut brs =>
     withPath "case" (transCase ind npar puinst pparams pctx pret scrut brs)
   | .proj ind npars arg t => withPath "proj" do
-    -- a primitive projection of a primitive record (a generated structure-like inductive)
+    -- M5: a primitive projection of a primitive record (a generated structure-like inductive)
     -- becomes Lean's kernel projection `Expr.proj` on the same field.
     let tgt ← lookupInd ind
     unless tgt.rule == "generated" && tgt.isStructure do
@@ -3102,7 +3102,7 @@ partial def trans (t : IR.Term) : TransM Expr := do
     return mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit 63) (mkRawNatLit n)
   | .prim k _ => failT "UNSUPPORTED_FEATURE" s!"primitive {k}"
 
-/-- lower a source `match` to the kernel-generated recursor `I.rec`.
+/-- M3b: lower a source `match` to the kernel-generated recursor `I.rec`.
 
 * parameters: the translated source parameters;
 * motive: built in the recursor's own motive telescope (indices, then the major premise) from
@@ -3155,18 +3155,18 @@ partial def transCase (ind : IndRef) (npar : Nat) (puinst : Array IR.Level) (ppa
         else pure scrut'
       | _ => pure scrut'
     | none => pure scrut'
-  -- the wrapper inside the parameters
+  -- D27: the wrapper inside the parameters
   let scrut' ← match (← read).propCoerce with
     | some cnt => liftMeta (coerceScrutinee iname params rv.numIndices scrut' cnt tc.genv.liftTargets)
     | none => pure scrut'
-  -- ι-generalized fix lowering: a match on the decreasing argument, which is the constructor
+  -- M6 ι-generalized fix lowering: a match on the decreasing argument, which is the constructor
   -- application C_k fields in this minor premise, is its branch k (Rocq's and Lean's ι-rule)
   if let some (_, k, fields) := (← read).iota.find? (·.1 == scrut') then
     let some (bctx, bbody) := brs[k]? | failT "EXPORT_VALIDATION_FAILED" "ι-reduction: no such branch"
     unless bctx.size == fields.size do
       failT "UNSUPPORTED_FEATURE" s!"ι-reduction: branch {k} binds {bctx.size} names for {fields.size} fields"
     return ← withPath s!"iota{k}" (withSourceLocals fields (sourceScopes.bind fun sc => sc.2[k]?) (trans bbody))
-  -- course-of-values: a match on a subterm with a known result carries it into the branches
+  -- M6 course-of-values: a match on a subterm with a known result carries it into the branches
   if let some cs := (← read).cov then
     if let some (_, rz) := cs.results.find? (·.1 == scrut') then
       unless rv.numMotives == 1 do failT "UNSUPPORTED_FEATURE" "course-of-values match on a nested inductive"
@@ -3244,7 +3244,7 @@ partial def transCase (ind : IndRef) (npar : Nat) (puinst : Array IR.Level) (ppa
   let conv := if convoy then #[mkApp2 (mkConst ``Eq.refl [eqLvl]) sty scrut'] else #[]
   return mkAppN recConst (params ++ preM ++ #[motive] ++ auxM ++ preN ++ minors ++ auxN ++ idx ++ #[scrut'] ++ conv)
 
-/-- a `match` on an inductive with one non-uniform parameter `u` (a Lean index). Rocq's case
+/-- M6: a `match` on an inductive with one non-uniform parameter `u` (a Lean index). Rocq's case
 binds `u` as a parameter: every branch is typed at `u`. Lean's recursor generalizes the index, so
 the match is lowered with a convoy equation (only `Eq.rec`):
 
@@ -3436,7 +3436,7 @@ partial def replaceRecCalls (f : FVarId) (P : Array Expr) (idxPos : Array (Optio
   | .lam n t b bi => return .lam n (← go t) (← go b) bi
   | .forallE n t b bi => return .forallE n (← go t) (← go b) bi
   | .letE n t v b nd =>
-    -- ζ: a let-bound partial application of the recursive function (Pos.peano_rect's `f2`) is
+    -- M6 ζ: a let-bound partial application of the recursive function (Pos.peano_rect's `f2`) is
     -- inlined (definitional), so its calls become recursive calls
     if v.containsFVar f then go (b.instantiate1 v) else return .letE n (← go t) (← go v) (← go b) nd
   | .mdata d b => return .mdata d (← go b)
@@ -3516,7 +3516,7 @@ partial def withSourceLams (lams : Array (AName × IR.Term)) (base : Array Expr)
     withLocalDecl (binderName n) .default t' fun a => withSourceLams lams base (i + 1) (acc.push a) k sourceBase
   else k acc
 
-/-- lower a single structurally recursive `fix` to the decreasing argument's recursor.
+/-- M3c: lower a single structurally recursive `fix` to the decreasing argument's recursor.
 
 Source shape: `fix f a₀ … a_{n-1} {struct a_r} := match a_r with … end`. Target:
 `λ P x Q, I.rec params (λ idx x, ∀ Q, T) minors idx x Q` with `P = a₀…a_{r-1}`, `x = a_r`,
@@ -3526,7 +3526,7 @@ fields, the recursive results and its own `Q`; recursive calls on fields become 
 corresponding recursive results (`replaceRecCalls`). The source `match`'s return clause is
 not used: the motive is determined by the fixpoint's declared type. -/
 partial def transFix (defs : Array (AName × IR.Term × IR.Term × Nat)) (fidx : Nat) : TransM Expr := do
-  -- (statement mode): recursive calls hidden under applied lambdas and matches on known constructors
+  -- M25 (statement mode): recursive calls hidden under applied lambdas and matches on known constructors
   -- (the bodies written by `param2`: `match x with C ys => let K := C ys in (fun .. x' => match x' with ..) .. K`).
   -- Only after the ordinary lowerings failed: the same lowerings on the beta-zeta-iota reduced body
   -- (definitional); the termination-obligation lowering stays the last resort, on the source body.
@@ -3555,11 +3555,11 @@ partial def transFixCore (defs : Array (AName × IR.Term × IR.Term × Nat)) (fi
       restoreTrans saved; pure none
     if let some e := r then return e
     return ← transFixMutual defs fidx
-  -- course-of-values recursion, only when the structural lowering finds a recursive call on a
+  -- M6 course-of-values recursion, only when the structural lowering finds a recursive call on a
   -- subterm that is not a direct recursive field (Ring_polynom `norm_aux`)
   let saved ← saveTrans
   tryCatchThe TransError (transFix1 defs false) fun e => do
-    -- recursion through a nested type
+    -- M7: recursion through a nested type
     let nestedSt ← saveTrans
     restoreTrans saved
     let r ← tryCatchThe TransError (some <$> transFixNested defs) fun e' => do
@@ -3580,7 +3580,7 @@ partial def transFixCore (defs : Array (AName × IR.Term × IR.Term × Nat)) (fi
       let ok ← tryCatchThe TransError (some <$> transFix1 d true) fun _ => do restoreTrans saved; pure none
       if let some e := ok then return e
     unless (← read).genv.stmtMode do return ← transFix1 defs true
-    -- B (statement mode): recursion that neither the structural nor the
+    -- B (statement mode, docs/TERMINATION.md): recursion that neither the structural nor the
     -- course-of-values lowering covers (a call on a subterm Rocq's guard sees only by reducing a
     -- function, MathComp's edivn_rec) is lowered to Acc.rec over its call relation, with an explicit
     -- termination obligation
@@ -3592,7 +3592,7 @@ partial def transFixCore (defs : Array (AName × IR.Term × IR.Term × Nat)) (fi
       restoreTrans saved2
       transFixWf defs
 
-/-- a single structural fixpoint over a nested inductive (one type, no indices), whose body is a
+/-- M7: a single structural fixpoint over a nested inductive (one type, no indices), whose body is a
 `match` on the decreasing argument and whose recursion goes through the nested types (e.g. `List T`
 inside `T`) by one closed function per nested type. Translated with the nested recursor: one motive and
 one set of minors per nested type, the nested function's own branches taken from its δβ-unfolding. -/
@@ -3767,7 +3767,7 @@ partial def transFix1 (defs : Array (AName × IR.Term × IR.Term × Nat)) (cov :
   let (lams, b) := peelLams fbody
   unless rarg < lams.size do
     failT "UNSUPPORTED_FEATURE" s!"decreasing argument {rarg} is not bound by the leading lambdas ({lams.size})"
-  -- the body is a match on the decreasing argument, or any term (ι-generalized lowering)
+  -- the body is a match on the decreasing argument (M3c), or any term (M6: ι-generalized lowering)
   let outerCase : Option (IndRef × Nat × Array (Array AName × IR.Term)) := match b with
     | .case cind cnpar _ _ _ _ _ (.rel sj) brs => if sj == lams.size - 1 - rarg then some (cind, cnpar, brs) else none
     | _ => none
@@ -3797,7 +3797,7 @@ partial def transFix1 (defs : Array (AName × IR.Term × IR.Term × Nat)) (cov :
     let rv ← recursorOf iname (nested := !cov)
     let nmain ← mainMinors iname
     -- non-uniform parameters (Lean indices) are the leading fields of Lean's constructors; Rocq's
-    -- match counts them as parameters and its branches bind only the other fields
+    -- match counts them as parameters and its branches bind only the other fields (M6)
     let nu := tgt.nonUniform
     if let some (_, cnpar, brs) := outerCase then
       -- statement mode: a pending inductive's hypotheses are its first Lean parameters
@@ -3850,7 +3850,7 @@ partial def transFix1 (defs : Array (AName × IR.Term × IR.Term × Nat)) (cov :
           bindFVars true #[z] (← liftMeta (mkAppM ``PProd #[motiveM.beta #[z], below.beta #[z]]))
       else pure motiveM
     if !large && u != Level.zero then
-      -- structural recursion on a proof into data: accessibility lowering
+      -- M6: structural recursion on a proof into data: accessibility lowering
       return ← transFixAcc defs
     let recConst := mkConst (iname.str "rec") (if cov then w :: indLvls else if large then u :: indLvls else indLvls)
     let recLvl := if cov then w else u
@@ -3929,7 +3929,7 @@ partial def transFix1 (defs : Array (AName × IR.Term × IR.Term × Nat)) (cov :
       failT "UNSUPPORTED_FEATURE" "recursive function escapes the supported call pattern"
     return res
 
-/-- accessibility lowering: a structurally recursive `fix` whose decreasing argument is a proof
+/-- M6 accessibility lowering: a structurally recursive `fix` whose decreasing argument is a proof
 (a `Prop` inductive without large elimination, e.g. MathComp `acc_nat`) and whose result is data.
 Lean cannot eliminate such a proof into `Type`, so the fixpoint is lowered to `Acc.rec` over the
 carrier `C = Σ' i, I params i` (or `I params`) and the call-graph relation of the body:
@@ -4040,11 +4040,11 @@ partial def transFixAcc (defs : Array (AName × IR.Term × IR.Term × Nat)) : Tr
       failT "UNSUPPORTED_FEATURE" "recursive function escapes the supported call pattern"
     return res
 
-/-- B: a fixpoint on data whose recursive calls are on terms that are not
+/-- B (docs/TERMINATION.md): a fixpoint on data whose recursive calls are on terms that are not
 direct fields of the decreasing argument (`fix loop m q := match subn m d with 0 => … | S m' => loop m'
 (S q)`, where Rocq's guard condition reduces `subn` to see that `m'` is a subterm of `m`). Lowered to
 `Acc.rec` over the call relation `R y s := D₁ y s ∨ … ∨ Dₙ y s` (one disjunct per recursive call,
-`∃ ctx, y = a`, as in the accessibility lowering), with every match that encloses a call carrying
+`∃ ctx, y = a`, as in the M6 accessibility lowering), with every match that encloses a call carrying
 its scrutinee equation (convoy, `transCase`), so `R` records why each call decreases:
 
     λ P x Q, Acc.rec (C := I params) R (λ s _, ∀ G Q, T[s]) (λ s h ih, λ G Q, body′) x (wf Γ x) G Q
@@ -4126,7 +4126,7 @@ partial def transFixWf (defs : Array (AName × IR.Term × IR.Term × Nat)) : Tra
       let e ← withLocalDecl `s .default C fun s => mkForallFVars #[s] (accTy Rdef s)
       instantiateMVars e
     -- (the call relation may mention prerequisite hypotheses — a pending function in a recursive call's
-    -- argument; the termination obligation is then a pending proof task over them)
+    -- argument; the termination obligation is then a pending proof task over them, docs/TERMINATION.md §B-P)
     if wfBody.hasExprMVar then
       let hs ← match (← read).hyps with | some r => pure ((← r.get).map (·.1)) | none => pure #[]
       unless (← liftMeta (getMVars wfBody)).all hs.contains do
@@ -4155,7 +4155,7 @@ partial def transFixWf (defs : Array (AName × IR.Term × IR.Term × Nat)) : Tra
         match (← read).genv.consts[pre ++ "1"]? with
         | some thm => pure (mkConst thm (← levelsOf thm))
         | none => failT "UNSUPPORTED_FEATURE" "termination obligation required: recursive call on a term that is not a direct recursive constructor field (no hypothesis available)"
-    -- the first calls compute
+    -- M8: the first calls compute
     let mut wfL := mkAppN wfE gam
     for _ in [0:6] do
       let w := wfL
@@ -4169,7 +4169,7 @@ partial def transFixWf (defs : Array (AName × IR.Term × IR.Term × Nat)) : Tra
       return ← unsup "recursive function escapes the supported call pattern"
     return res
 
-/-- course-of-values: `match z` on a subterm `z` with a known result `r_z: Motive' z` becomes
+/-- M6 course-of-values: `match z` on a subterm `z` with a known result `r_z : Motive' z` becomes
 `I.rec params (λ z', Motive' z' → RET[z']) minors z r_z`, minor `k` binding `h : Motive' (C_k fs)`;
 `h.2` is the chain `⟨r_{f₁}, …, PUnit.unit⟩` of the recursive fields' results (Below's ι-reduct), so a
 recursive call on such a field `f_m` becomes `(proj₀ (proj₁^m h.2)).1 G' Q'` (`replaceRecCalls`,
@@ -4339,7 +4339,7 @@ partial def transFixBlock (defs : Array (AName × IR.Term × IR.Term × Nat)) (f
     failT "UNSUPPORTED_FEATURE" "recursive function escapes the supported call pattern"
   return res
 
-/-- mutual structural fixpoints over one (non-mutual, uniform) inductive `I`:
+/-- M6 mutual structural fixpoints over one (non-mutual, uniform) inductive `I`:
 
     fix f₀ P x Q₀ {struct x} := b₀ with … f_{n-1} P x Q_{n-1} {struct x} := b_{n-1} for f_j
     ↦ λ P x Q_j, (I.rec params (λ idx x, PProd (∀ Q₀, T₀) (… (∀ Q_{n-1}, T_{n-1}))) minors idx x).j Q_j
@@ -4494,7 +4494,7 @@ partial def transHead (f : IR.Term) (args : Array Expr) (sourceArgs : Array IR.T
         | some gs => if gs.size == k then sharedOrFreshLevels gs n else liftMeta do (List.range k).mapM fun _ => mkFreshLevelMVar
         | none => liftMeta do (List.range k).mapM fun _ => mkFreshLevelMVar
       let ls ← refineInstance n (poly ++ lvls) args
-      -- within one attempt, a global premise is used at one instance where the levels allow it
+      -- D10: within one attempt, a global premise is used at one instance where the levels allow it
       if genv.globalPrem && genv.leafStmtTargets.contains n && !genv.phantomProofs.contains c then
         if let some ref := genv.premInst then
           for (m, ls') in ← ref.get do
@@ -4597,7 +4597,7 @@ def abstractHyps (hs : Array (MVarId × String)) (e : Expr) (lam : Bool) : MetaM
 
 /-! ## Universe generalization -/
 
-/-- Global level names occurring in a source term: in sorts and  in universe instances. -/
+/-- Global level names occurring in a source term: in sorts and (R6) in universe instances. -/
 partial def globalsOf (t : IR.Term) (acc : Std.HashSet String := {}) : Std.HashSet String :=
   let sortG (s : SortIR) (acc : Std.HashSet String) : Std.HashSet String :=
     match s with
@@ -4620,7 +4620,7 @@ partial def globalsOf (t : IR.Term) (acc : Std.HashSet String := {}) : Std.HashS
   | .fix ds _ | .cofix ds _ => ds.foldl (fun a (_, ty, b, _) => go b (go ty a)) acc
   | _ => acc
 
-/-- applicability: `l` occurs in the source type `∀ xs, Sort s` only in the result sort `s`
+/-- R2B-S applicability: `l` occurs in the source type `∀ xs, Sort s` only in the result sort `s`
 (no binder type mentions it): the declaration is a type (former) whose own sort is at `l`. -/
 partial def onlyInResultSort (ty : IR.Term) (l : String) : Bool :=
   match ty with
@@ -4722,9 +4722,9 @@ def rebindShared (ref : IO.Ref (Array (LMVarId × String))) (gl : Std.HashMap St
     unless (← instantiateLevelMVars (.mvar r)) == .mvar r do continue
     let c := cls.getD r #[l0]
     -- (one class of occurrences for several shared levels, identified by typing: it is the level lying
-    -- below every other level of the class, as chooses; the others' arguments are then checked)
+    -- below every other level of the class, as R3G chooses; the others' arguments are then R3-checked)
     let low? := c.find? fun x => c.all fun y => x == y || entails f x y 0
-    -- (a class whose lowest level is not an own level is left free: names it after that level)
+    -- (a class whose lowest level is not an own level is left free: R3G names it after that level)
     if let some lo := low? then
       unless gl.contains lo do continue
     let l := low?.getD l0
@@ -4736,7 +4736,7 @@ def rebindShared (ref : IO.Ref (Array (LMVarId × String))) (gl : Std.HashMap St
         unless vi == .mvar r do assignLevelMVar r (.param (levelParamName l))
       else assignLevelMVar r v
 
-/-- Rule R: the levels `σ` and `τ` over the own levels `own` (`u_m` read as the
+/-- Rule R (docs/COHERENCE_READINGS.md): the levels `σ` and `τ` over the own levels `own` (`u_m` read as the
 source level `m`, a constant `c` as `Set + c`) are equal at every model of the source facts: each summand
 of either side lies below some summand of the other (entailed by the native graph). -/
 def equalAtModels (f : IR.UniverseFacts) (own : Array String) (σ τ : Level) : Bool := Id.run do
@@ -4802,7 +4802,7 @@ def polyContextEntailsFull (f : IR.UniverseFacts) (u : IR.UDecl)
     if !changed then return (dist[bk]?).any (offset ≤ ·)
   return false
 
-/-- `polyContextEntailsFull` without a pass over the whole table: the same longest-path values
+/-- M39: `polyContextEntailsFull` without a pass over the whole table: the same longest-path values
 (least solution of `value x + k ≤ value y` over the edges, from `value a = 0`), computed from `a` along the
 rows of the levels reached. `Set` lies below every level, so once it is reached each level `y` has at least
 `value Set + setDist y`, which needs no enumeration. A value above the weight of every simple path means a
@@ -4870,7 +4870,7 @@ def polyContextEntails (f : IR.UniverseFacts) (u : IR.UDecl)
           go := true
   return (value dist bk).any (offset ≤ ·)
 
-/-- Universe obligation for one reference: the target
+/-- Universe obligation (docs/UNIVERSE_TRANSLATION.md, rule R3) for one reference: the target
 universe argument `σ` for the referenced constant's parameter standing for source level `l`. -/
 def checkInstantiation (f : IR.UniverseFacts) (own : Array String) (l : String) (σ : Level)
     (body : Std.HashMap String Level := {}) (cAdmit : Bool := false) (ownAdmit : Array String := #[])
@@ -4886,23 +4886,23 @@ def checkInstantiation (f : IR.UniverseFacts) (own : Array String) (l : String) 
   if let some s := body[l]? then
     if σ.normalize == (shift s).normalize then return
     -- Rule R: an argument equal to the solution (or R2F image) at every model of the source facts (its
-    -- summands are checked below, as every argument's)
+    -- summands are R3-checked below, as every argument's)
     if !cAdmit && !dAdmit && equalAtModels f own σ s then pure () else
-    -- level rule↓: as for a shared level, a lower argument (checked below not to raise)
+    -- R3↓: as for a shared level, a lower argument (checked below not to raise)
     unless allowLower do
       throw s!"coherence: source level {l} is a proof-local level of the referring declaration, solved as {s}; the argument must be the same, not {σ}"
-  -- (an argument for a copy of `l` stands for an argument `a ≤ l`, not for a shared `l`)
+  -- (R-CARRIER P2: an argument for a copy of `l` stands for an argument `a ≤ l`, not for a shared `l`)
   else if own.contains l && !copyArg then
     if σ.normalize == (shift (.param (levelParamName l))).normalize then return
-    -- Rule R: an argument `max (u_l, s₁, …)` whose other summands pass level rule
+    -- Rule R (docs/COHERENCE_READINGS.md): an argument `max (u_l, s₁, …)` whose other summands pass R3
     -- below (`m + k ≤ l`, `Set + c ≤ l` entailed) equals `l` at every model of the source facts: it is a
-    -- referenced declaration's R2F reading of `l`, not a specialization. Not for motive-level 
+    -- referenced declaration's R2F reading of `l`, not a specialization. Not for motive-level (R8)
     -- parameters, where the argument is `u_l + 1`.
     -- (general form, `equalAtModels`: the argument equals `l` at every model of the source facts, e.g. a
     -- summand `u_m` of a source-equal level `m`)
     let reading := !cAdmit && !dAdmit && equalAtModels f own σ (.param (levelParamName l))
     if reading then pure () else
-    -- level rule↓ (cumulativity tier only, reported per declaration): a lower argument, checked below not to
+    -- R3↓ (cumulativity tier only, reported per declaration): a lower argument, checked below not to
     -- raise (Set + c ≤ l and m + k ≤ l entailed): Rocq used the reference at l with arguments of
     -- lower levels by cumulativity, Lean instantiates it at their level
     unless allowLower do
@@ -4926,7 +4926,7 @@ def checkInstantiation (f : IR.UniverseFacts) (own : Array String) (l : String) 
     let m := m?.getD ""
     -- effective offset between the referring level m and the referenced level l (R8 conventions)
     let e : Int := k + (if ownAdmit.contains m then 1 else 0) - (if cAdmit then 1 else 0)
-    -- no raising (m + e ≤ l); in the cumulativity tier only (level rule↑, reported per declaration), also the
+    -- no raising (m + e ≤ l); in the cumulativity tier only (R3↑, reported per declaration), also the
     -- referring declaration's own level m itself (effective offset 0) where the source has l ≤ m:
     -- Rocq used c's level-l value at level m by upward cumulativity
     unless entails f m l e.toNat || (allowLift && e == 0 && entails f l m 0) do
@@ -4950,7 +4950,7 @@ def summandsLeq (f : IR.UniverseFacts) (lhs rhs : List (String × Nat)) (k : Nat
   lhs.all fun (a, i) => (a == "Set" && i + k == 0) || rhs.any fun (b, j) =>
     if i + k ≤ j then entails f a b 0 || a == "Set" else entails f a b (i + k - j)
 
-/-- Rule a proof-local level `m` (in the body, not the type) is
+/-- Rule R2B (docs/UNIVERSE_TRANSLATION.md): a proof-local level `m` (in the body, not the type) is
 solved by Lean's unifier as `σ m`; every native fact between `m` and `Set`, a type level or another
 proof-local level must still hold with each proof-local level read as its solution. -/
 def checkBodyLevel (f : IR.UniverseFacts) (typeLevels : Array String) (sol : Std.HashMap String Level)
@@ -4966,10 +4966,10 @@ def checkBodyLevel (f : IR.UniverseFacts) (typeLevels : Array String) (sol : Std
   let mine (x : String) := x == "Set" || typeLevels.contains x || sol.contains x
   for (a, r, b) in f.touching m do
     unless (a == m || b == m) && mine a && mine b do continue
-    -- Prop-level rule (cumulativity tier only, reported per declaration): Rocq types Prop at Type@{Set+1}, Lean
+    -- R2B-P (cumulativity tier only, reported per declaration): Rocq types Prop at Type@{Set+1}, Lean
     -- at Sort 1 (the image of Set), so a fact `Set < m` may stem from Prop alone; it is then checked
     -- as `Set ≤ m` (the kernel checks the typing itself)
-    -- the solution mentions a copy of a split level
+    -- D19: the solution mentions a copy of a split level
     let copyIn : Bool := match sol[m]? with
       | some σ => (collectLevelParams {} (.sort σ)).params.any fun n => (n.toString.splitOn "__c").length > 1
       | none => false
@@ -4977,7 +4977,7 @@ def checkBodyLevel (f : IR.UniverseFacts) (typeLevels : Array String) (sol : Std
     unless summandsLeq f (← summ a) (← summ b) k do
       throw s!"proof-local level {m} solved as {sol[m]?}: native fact {a} {r} {b} does not hold for the solution"
 
-/-- Minimal-model default of an unconstrained proof-local level `m` (minimal-level rule/level rule′): the least level
+/-- Minimal-model default of an unconstrained proof-local level `m` (R2B/R3′): the least level
 satisfying its native lower bounds from `Set` and the type levels (`Set < m` gives 1, `l ≤ m`
 gives `u_l`, `l < m` gives `u_l + 1`). -/
 def minimalModelLevel (f : IR.UniverseFacts) (typeLevels : Std.HashMap String Level) (m : String) : Level := Id.run do
@@ -5003,13 +5003,13 @@ partial def ownLevelInterp (f : IR.UniverseFacts) (own : Array String) (minimal 
     | 0 => .param (levelParamName l)
     | fuel + 1 => Id.run do
       let mut acc : Level := .param (levelParamName l)
-      -- inductive generality rule: a result-sort implicit level stands for an argument
-      -- `a ≤ l` (at every use); it keeps the levels above it raised but is not itself read through
+      -- R3G-F (docs/RESULT_SORT_LEVELS.md §2): a result-sort implicit level stands for an argument
+      -- `a ≤ l` (R3 at every use); it keeps the levels above it raised but is not itself read through
       -- the levels below it (its lower bounds, as R-SPLIT's copies)
       if minimal.contains l then return acc
       for m in own do
         if m == l || !leq m l then continue
-        -- a parameter carrier is not raised by its own block's other levels
+        -- R-CARRIER P1: a parameter carrier is not raised by its own block's other levels
         if decoupled.contains (l, m) then continue
         let k := if f.rel m l == "lt" then 1 else 0
         if leq l m then acc := mkLevelMax' acc ((Level.param (levelParamName m)).addOffset k)   -- equal levels
@@ -5046,22 +5046,22 @@ def checkUniverseObligations (genv : GEnv) (own : Array String) (e : Expr)
     (allowLower : Bool := false) (polyContext : IR.UDecl := .monomorphic) :
     Except String Nat := do
   let mut n := 0
-  -- `checkInstantiation` is a function of the level, its argument and three flags (all else is fixed in
+  -- M47: `checkInstantiation` is a function of the level, its argument and three flags (all else is fixed in
   -- this call); an obligation that passed is not checked again at the other references of the term
   let mut passed : Std.HashSet (String × Level × Nat) := {}
   for (c, ls) in constOccurrences e do
     if let some globals := genv.constGlobals[c]? then
-      -- R6: the first universe arguments of a polymorphic constant are its instance, not obligations
+      -- R6: the first universe arguments of a polymorphic constant are its instance, not R3 obligations
       let ls := ls.drop (genv.polyByTarget[c]?.getD 0)
       unless globals.size == ls.length do throw s!"{c}: {ls.length} universe arguments for {globals.size} parameters"
       let copyPos := (genv.copyPositions[c]?).getD #[]
       for l in globals, σ in ls, k in List.range globals.size do
-        if genv.templateLevels.contains l then continue      -- R5, not level rule
+        if genv.templateLevels.contains l then continue      -- R5, not R3
         let cAdmit := (genv.admitting[c]?.getD #[]).contains l
-        -- at a copy position the shared-level coherence does not apply (entailment does)
-        -- Rule H: a reference to a proof task's statement (the type of a
+        -- R-CARRIER P2: at a copy position the shared-level coherence does not apply (R3 entailment does)
+        -- Rule H (docs/COHERENCE_READINGS.md §5): a reference to a proof task's statement (the type of a
         -- generated prerequisite hypothesis) is instantiated where the prerequisite is used; its argument
-        -- for a shared level may lie below it (level rule↓: no raising, checked below), on every tier
+        -- for a shared level may lie below it (R3↓: no raising, checked below), on every tier
         let hypArg := genv.leafStmtTargets.contains c
         let copyArg := copyPos.getD k false
         let key47 := (l, σ, (if cAdmit then 1 else 0) + (if allowLower || hypArg then 2 else 0) + (if copyArg then 4 else 0))
@@ -5080,9 +5080,9 @@ partial def levelSummands : Level → Array Level
   | .max a b => levelSummands a ++ levelSummands b
   | l => #[l]
 
-/-- bounded universe solver for one postponed constraint `max(As) = max(Bs)`: after removing the
+/-- M6 bounded universe solver for one postponed constraint `max(As) = max(Bs)`: after removing the
 offset common to every summand, a bare level metavariable `?v` among `As` that does not occur in `Bs`
-gets the candidates `max(Bs ∖ As)` (instantiation at the other side's level, as level rule↓), `0`, then each
+gets the candidates `max(Bs ∖ As)` (instantiation at the other side's level, as R3↓), `0`, then each
 summand of `Bs`; a candidate (never mentioning `?v`) is kept when Lean's level unification accepts the
 constraint with nothing left postponed. Returns the recorded assignment, or none. -/
 def solveMaxEq (a b : Level) : MetaM (Option String) := do
@@ -5113,7 +5113,7 @@ def unsatMaxEq (a b : Level) : Bool :=
     | .param p => !bs.any fun y => y.getLevelOffset == .param p && x.getOffset ≤ y.getOffset
     | _ => false
 
-/-- run the bounded solver on Lean's postponed level constraints (`solveMaxEq`, both
+/-- M6: run the bounded solver on Lean's postponed level constraints (`solveMaxEq`, both
 orientations); returns the recorded assignments and the constraints left, each classified as
 unsatisfiable or as a solver limitation. -/
 def solvePostponedLevels : MetaM (Array String × Array String) := do
@@ -5156,7 +5156,7 @@ def closeUniverseDefaults (ids : Array LMVarId) (defaults : Array Level) : Excep
   termination_by (fuel, sizeOf l)
   defaults.mapM (close (ids.size + 1) #[])
 
-/-! the checks of `solveLevels` read only the environment and the two terms with the present values of their
+/-! M45: the checks of `solveLevels` read only the environment and the two terms with the present values of their
 level variables. The same terms (compared as a whole) in the same environment get the same assignments,
 postponed constraints and messages; kept only if these mention no variable from outside the terms. -/
 structure SolveMemo where
@@ -5179,16 +5179,16 @@ def levelKnown (known : Std.HashSet LMVarId) : Level → Bool
 def solveChecks (ty val : Expr) : MetaM (Array String) := do
   let mut diags : Array String := #[]
   try
-    if (← withOwnBudget "ROCQ2LEAN_SOLVE_HB" 200000 (checkFast ty)).isNone then diags := diags.push "Meta.check type: budget of the check used up "
+    if (← withOwnBudget "ROCQ2LEAN_SOLVE_HB" 200000 (checkFast ty)).isNone then diags := diags.push "Meta.check type: budget of the check used up (M9)"
   catch e => diags := diags.push s!"Meta.check type: {← e.toMessageData.toString}"
   try
-    if (← withOwnBudget "ROCQ2LEAN_SOLVE_HB" 200000 (checkFast val)).isNone then diags := diags.push "Meta.check value: budget of the check used up "
+    if (← withOwnBudget "ROCQ2LEAN_SOLVE_HB" 200000 (checkFast val)).isNone then diags := diags.push "Meta.check value: budget of the check used up (M9)"
   catch e => diags := diags.push s!"Meta.check value: {← e.toMessageData.toString}"
   try
     match ← withOwnBudget "ROCQ2LEAN_SOLVE_HB" 200000 (do withTransparency .all <| isDefEq (← inferType val) ty) with
     | some true => pure ()
     | some false => diags := diags.push "value type not unified with the declared type by Meta.isDefEq"
-    | none => diags := diags.push "isDefEq: budget of the check used up "
+    | none => diags := diags.push "isDefEq: budget of the check used up (M9)"
   catch e => diags := diags.push s!"isDefEq: {← e.toMessageData.toString}"
   return diags
 
@@ -5201,14 +5201,14 @@ def solveLevels (ty val : Expr) (dflt : LMVarId → MetaM Level := fun _ => pure
     MetaM (Expr × Expr × Array String × List Name × Expr × Expr × List Level) := do
   let mut diags : Array String := #[]
   setPostponed {}      -- constraints left by earlier (failed) attempts are not this declaration's
-  -- nothing to solve when no metavariable is left; the kernel checks the declaration in full
+  -- M18: nothing to solve when no metavariable is left; the kernel checks the declaration in full
   let noMV := (← IO.getEnv "ROCQ2LEAN_SKIP_CHECK_NOMVAR") == some "1" &&
     !(← instantiateMVars ty).hasMVar && !(← instantiateMVars val).hasMVar
   if noMV then
-    diags := diags.push "Meta checks skipped (no metavariables)"
-    IO.eprintln "no metavariables: checks skipped"
+    diags := diags.push "M18: Meta checks skipped (no metavariables)"
+    IO.eprintln "M18 skip"
   unless noMV do
-    -- the same check was made before
+    -- M45
     let ty0 ← instantiateMVars ty
     let val0 ← instantiateMVars val
     let env0 ← getEnv
@@ -5225,7 +5225,7 @@ def solveLevels (ty val : Expr) (dflt : LMVarId → MetaM Level := fun _ => pure
         st.restore
         for (m, l) in h.asg do assignLevelMVar m l
         let same := d.size == h.diags.size && p1 == h.postponed.size && t1 == (← instantiateMVars ty0) && v1 == (← instantiateMVars val0)
-        IO.eprintln s!"SOLVE {if same then "same" else "DIFFERENT"}"
+        IO.eprintln s!"M45 SOLVE {if same then "same" else "DIFFERENT"}"
       else
         for (m, l) in h.asg do assignLevelMVar m l
       setPostponed h.postponed
@@ -5248,17 +5248,17 @@ def solveLevels (ty val : Expr) (dflt : LMVarId → MetaM Level := fun _ => pure
           solveMemo.modify fun a =>
             let a := a.filter fun h => sameObj h.env env0
             (if a.size ≥ 8 then a.extract 1 a.size else a).push { env := env0, ty := ty0, val := val0, asg, postponed := post, diags := d }
-  -- (last tiers only): the bounded solver on postponed `max` constraints, recorded
+  -- M6 (last tiers only): the bounded solver on postponed `max` constraints, recorded
   if solve then
     let (asg, left) ← solvePostponedLevels
     diags := diags ++ asg.map ("solver: " ++ ·) ++ left.map ("solver: " ++ ·)
-  -- Own type levels still unassigned after unification become universe parameters .
+  -- Own type levels still unassigned after unification become universe parameters (R2S).
   beforeDefault
   let ty ← instLevelMVars ty
   let val ← instLevelMVars val
   let ((), ms) := ((levelMVarsOf ty *> levelMVarsOf val).run #[])
   -- Residual levels are unconstrained by unification; they are defaulted to 0 and *recorded*,
-  -- must still pass the universe obligations (rule level rule) like every other argument, and are only
+  -- must still pass the universe obligations (rule R3) like every other argument, and are only
   -- accepted with a justification: the caller kernel-checks the generic variant returned here,
   -- in which each residual is a fresh universe parameter (`u_residual_i`).
   let ps := (List.range ms.size).map fun i => Name.mkSimple s!"u_residual_{i}"

@@ -38,21 +38,21 @@ inductive KernelResult where
   | rejected (msg : String)
   deriving Repr, Inhabited
 
-/-- Kernel check in a fresh task: the kernel's step counter starts at 0 for each check. -/
+/-- Kernel check in a fresh task (M15): the kernel's step counter starts at 0 for each check. -/
 def addDeclFresh (env : Environment) (maxHb maxRec : USize) (decl : Declaration) : IO (Except Kernel.Exception Environment) := do
   if (← IO.getEnv "ROCQ2LEAN_KERNEL_TASK") == some "0" then
     return env.addDeclCore maxHb maxRec decl none (doCheck := true)
   IO.wait (Task.spawn (prio := .dedicated) fun _ => env.addDeclCore maxHb maxRec decl none (doCheck := true))
 
-/-! ### the attempts on one declaration often end at the same terms
+/-! ### M45: the attempts on one declaration often end at the same terms
 The kernel's answer depends only on the environment, the declaration and the fixed limits. The last answers are
 kept; the same declaration (compared as a whole) in the same environment (the same object) gets the same answer.
-`ROCQ2LEAN_NO_CHECK_REUSE=1`: off. `ROCQ2LEAN_TEST_CHECK_REUSE=1`: checked again all the same, a different answer is reported. -/
+`ROCQ2LEAN_NO_M45=1`: off. `ROCQ2LEAN_M45_CHECK=1`: checked again all the same, a different answer is reported. -/
 
 unsafe def sameObjImpl {α : Type} (a b : α) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
 @[implemented_by sameObjImpl] opaque sameObj {α : Type} (a b : α) : Bool
 
-/-! ### a limited kernel budget first (`ROCQ2LEAN_KERNEL_FIRST`, thousands of steps; unset: off)
+/-! ### M46: a limited kernel budget first (`ROCQ2LEAN_KERNEL_FIRST`, thousands of steps; unset: off)
 An attempt with two unequal types makes the kernel unfold both without end before it refuses; the next form is
 then often accepted at once. So a declaration is translated first with a small kernel budget. A check stopped by
 it is no refusal: when the declaration ends refused, or accepted only at a weaker stage (relaxed levels, levels
@@ -65,12 +65,12 @@ initialize kernelStage : IO.Ref Nat ← IO.mkRef 0
 /-- strongest stage at which a check was stopped by the limit (9: none) -/
 initialize capHit : IO.Ref Nat ← IO.mkRef 9
 
-/-- is the budget for the comparison at a cast in force; did it run out for the present declaration -/
+/-- M54: is the budget for the comparison at a cast in force; did it run out for the present declaration -/
 initialize castLimited : IO.Ref Bool ← IO.mkRef false
 initialize castRepeat : IO.Ref Bool ← IO.mkRef false
 initialize castStop : IO.Ref Bool ← IO.mkRef false
-initialize castBudgetOff : Bool ← return (← IO.getEnv "ROCQ2LEAN_NO_CAST_BUDGET") == some "1"
-initialize castCheckBudgetOff : Bool ← return (← IO.getEnv "ROCQ2LEAN_NO_CAST_CHECK_BUDGET") == some "1"
+initialize m54Off : Bool ← return (← IO.getEnv "ROCQ2LEAN_NO_M54") == some "1"
+initialize m53Off : Bool ← return (← IO.getEnv "ROCQ2LEAN_NO_M53") == some "1"
 
 structure KernelMemo where
   cap : Nat
@@ -79,8 +79,8 @@ structure KernelMemo where
   res : Except Kernel.Exception Environment
 
 initialize kernelMemo : IO.Ref (Array KernelMemo) ← IO.mkRef #[]
-initialize memoOff : Bool ← return (← IO.getEnv "ROCQ2LEAN_NO_CHECK_REUSE") == some "1"
-initialize memoCheck : Bool ← return (← IO.getEnv "ROCQ2LEAN_TEST_CHECK_REUSE") == some "1"
+initialize memoOff : Bool ← return (← IO.getEnv "ROCQ2LEAN_NO_M45") == some "1"
+initialize memoCheck : Bool ← return (← IO.getEnv "ROCQ2LEAN_M45_CHECK") == some "1"
 
 def sameDecl : Declaration → Declaration → Bool
   | .defnDecl a, .defnDecl b => a.name == b.name && a.levelParams == b.levelParams && a.safety == b.safety &&
@@ -108,7 +108,7 @@ def addDeclMemo (env : Environment) (maxHb maxRec : USize) (decl : Declaration) 
     if memoCheck then
       let ok := fun (r : Except Kernel.Exception Environment) => match r with | .ok _ => true | .error _ => false
       let again := ok (← addDeclFresh env maxHb maxRec decl)
-      IO.eprintln s!"KERNEL {if again == ok h.res then "same" else "DIFFERENT"} {decl.getNames}"
+      IO.eprintln s!"M45 KERNEL {if again == ok h.res then "same" else "DIFFERENT"} {decl.getNames}"
     return h.res
   let res ← addDeclFresh env maxHb maxRec decl
   if stopped res then note

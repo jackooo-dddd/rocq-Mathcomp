@@ -29,13 +29,13 @@ Detectors (each recorded separately in `result.json`):
   instantiating its residual parameters with `0` gives exactly the imported declaration;
 * `target_deps` — every constant referenced by an accepted target is an accepted target of
   this run, a bootstrap target, or a kernel-generated constructor/recursor of one;
-* `interface`  — the contract carries a protection binding (the pinned inventory's protected
+* `interface` (P0) — the contract carries a protection binding (the pinned inventory's protected
   public declarations present in the export), the report's binding agrees with it, every result row's
   `protected` flag equals membership in it, and no accepted protected declaration was translated with
-  a specialized statement (result-sort lowering or on a statement level), whether it is a
+  a specialized statement (R2B-S result-sort lowering or R2B-P on a statement level), whether it is a
   requested root or a dependency.
 
-Statement mode (the contract's `mode` is `statement`): the rows
+Statement mode (the contract's `mode` is `statement`, docs/STATEMENT_ONLY_DESIGN.md): the rows
 checked are the rows the translator *claims* — accepted (`TRANSLATED_AND_CHECKED`,
 `BOOTSTRAP_RESOLVED`, `STATEMENT_KERNEL_CHECKED`) or pending (`PENDING_KERNEL_CHECKED`,
 `STATEMENT_PENDING_KERNEL_CHECKED`) — among all exported declarations; the others are reported, never
@@ -48,7 +48,7 @@ accepted, and roots need not all be translated. Additional detectors:
   (`….type`, opaque data), after its hypotheses; an accepted definition is not a proof (its type is
   not a proposition), and nothing accepted is a `theorem`, `opaque` or `axiom`.
 
-Assembly (; a fourth argument, the assembly's proof manifest): the report is an
+Assembly (docs/ASSEMBLY.md; a fourth argument, the assembly's proof manifest): the report is an
 assembly report over the same export. Rows are kept apart by category:
 
 * *validated* rows (`assembly = VALIDATED`) are the statement library itself: axiom-free, as above;
@@ -130,7 +130,7 @@ def checkRecIndices (v : Expr) : MetaM (Nat × Array String) := do
   return (← checked.get, ← bad.get)
 
 /-- Obligation for the universe arguments that typing determines and no source instance records
-: at every occurrence of `Eq.{u} A`, `Eq.refl.{u} A` and
+(docs/UNIVERSE_TRANSLATION.md, R4): at every occurrence of `Eq.{u} A`, `Eq.refl.{u} A` and
 `Eq.rec.{_, u} A`, `u` is the sort level of `A`'s type; at every application of a large recursor
 `I.rec.{v, …} params motive …`, `v` is the level of the motive's codomain. Returns the number of
 checked arguments and any violations. -/
@@ -201,7 +201,7 @@ private def kindOf : ConstantInfo → String
 
 private def getStr (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
 
-/-- inductive generality rule, on the imported inductive alone: the parameter `p` of a
+/-- R3G-F (docs/RESULT_SORT_LEVELS.md), on the imported inductive alone: the parameter `p` of a
 result-sort implicit level occurs in no binder domain of the arity (parameters and indices keep their
 ranges) but in its final sort, and as a sort in no constructor type (fields keep their ranges; it may
 occur in universe arguments of references). -/
@@ -215,11 +215,11 @@ partial def resultImplicitOk (arity : Expr) (ctors : List Expr) (p : Name) : Boo
     | e => hasP e
   arityOk arity && ctors.all (!asSort ·)
 
-/-- R-SPLIT, on the imported declaration's type alone: as a *sort*, the
+/-- R-SPLIT (docs/LEVEL_SPLIT.md), on the imported declaration's type alone: as a *sort*, the
 universe parameter `p` of a copy occurs only in the final sort of the domain of binder `pos` (after
 `nh` hypothesis binders) — nowhere else in that domain, in no other binder's domain — and otherwise
 only in the type's final sort. (Universe arguments of references may carry it: those are the
-references' instances, checked by the audit.) -/
+references' instances, R3-checked by the audit.) -/
 partial def splitPositionOk (ty : Expr) (nh pos : Nat) (p : Name) : Bool :=
   let has (e : Expr) := (e.find? fun x => match x with
     | .sort u => (collectLevelParams {} (.sort u)).params.contains p
@@ -240,7 +240,7 @@ partial def splitPositionOk (ty : Expr) (nh pos : Nat) (p : Name) : Bool :=
   let some conPath := stx[1].isStrLit? | throwError "expected a contract path"
   let some repPath := stx[2].isStrLit? | throwError "expected a report path"
   let some outPath := stx[3].isStrLit? | throwError "expected a result path"
-  -- assembly: the proof manifest
+  -- assembly: the proof manifest (docs/ASSEMBLY.md)
   let asmPath? : Option String := (stx[4].getArgs[0]?).bind (·.isStrLit?)
   let asmManifest ← match asmPath? with
     | some p => pure (some (← IO.ofExcept (Json.parse (← IO.FS.readFile p))))
@@ -270,7 +270,7 @@ partial def splitPositionOk (ty : Expr) (nh pos : Nat) (p : Name) : Bool :=
   for r in results do
     let s := getStr r "source"
     rows := rows.insert s ((rows.getD s #[]).push r)
-  -- B: rows the translator generated for an exported declaration (its
+  -- B (docs/TERMINATION.md): rows the translator generated for an exported declaration (its
   -- termination obligation's statement, its unfolding equation), named `<decl>__rocq2lean_termination_<k>`
   -- / `<decl>__rocq2lean_unfold_<k>`, of that kind, statement mode only
   let mut generated : Array String := #[]
@@ -409,14 +409,14 @@ partial def splitPositionOk (ty : Expr) (nh pos : Nat) (p : Name) : Bool :=
   let sourceAcceptedCount := accepted.size
   accepted := auxiliary ++ accepted
   if accepted.isEmpty then problems := note "coverage" "no accepted declaration" problems
-  -- construction primitives: Lean prelude inductive types used only by the
+  -- M6 construction primitives (docs/TRUST.md): Lean prelude inductive types used only by the
   -- accessibility lowering (Acc, PSigma, Exists, Or, False), the convoy lowering (Eq), the mutual
   -- fixpoint and course-of-values lowerings (PProd, PUnit), rule P (PULift); they are kernel-defined inductives
   -- without axioms (the axiom detector still runs on every target)
   for c in [``Acc, ``Acc.intro, ``Acc.rec, ``PSigma, ``PSigma.mk, ``Exists, ``Exists.intro, ``Exists.rec,
             ``Or, ``Or.inl, ``Or.inr, ``Or.rec, ``False, ``False.rec, ``Eq, ``Eq.refl, ``Eq.rec,
             ``PProd, ``PProd.mk, ``PUnit, ``PUnit.unit,
-            -- rule P: Lean core's lift of a proposition to a type, with its constructor
+            -- rule P (docs/PROP_LIFT.md): Lean core's lift of a proposition to a type, with its constructor
             -- and projection (a structure of the prelude, no axiom)
             ``PULift, ``PULift.up, ``PULift.down,
             -- Native int63 representation; exact width/value checked by the independent audit.
@@ -621,7 +621,7 @@ partial def splitPositionOk (ty : Expr) (nh pos : Nat) (p : Name) : Bool :=
           unless allowedAx.contains x do problems := note "proofs" s!"{pt}: depends on {x}, outside the allowance" problems
         axiomsBy := axiomsBy.push (pt, Json.arr (axs.map (Json.str ·.toString)))
       | _, _ => problems := note "proofs" s!"{pt}: final theorem or template {tmplN} missing or not a theorem" problems
-  -- interface : protection binding from the contract (never from the report under audit)
+  -- interface (P0): protection binding from the contract (never from the report under audit)
   let mut ifaceChecked : Nat := 0
   match contract.getObjVal? "protection" with
   | .ok prot@(.obj _) =>
@@ -641,7 +641,7 @@ partial def splitPositionOk (ty : Expr) (nh pos : Nat) (p : Name) : Bool :=
         let sl := (r.getObjValAs? (Array Json) "sort_lowered_levels").toOption.getD #[]
         let pin := ((r.getObjValAs? (Array Json) "r2bp_levels").toOption.getD #[]).filter fun x =>
           (x.getObjValAs? Bool "in_type").toOption == some true
-        -- value-sort rule: a definition's result sort lowered to the
+        -- R2B-V (approved rule, docs/UNIVERSE_FAMILY_C.md §4): a definition's result sort lowered to the
         -- sort of its value; checked here in Lean: not a statement, and the imported declaration's result
         -- sort is exactly the sort its value inhabits
         let inherited := (r.getObjValAs? Bool "result_sort_inherited").toOption.getD false
@@ -657,7 +657,7 @@ partial def splitPositionOk (ty : Expr) (nh pos : Nat) (p : Name) : Bool :=
                   | _ => pure false
                 | _ => pure false
         unless (sl.isEmpty || inhOk) && pin.isEmpty do
-          problems := note "interface" s!"{s}: protected public declaration translated with a specialized statement ({sl.size} result-sort, {pin.size} statement level(s))" problems
+          problems := note "interface" s!"{s}: protected public declaration translated with a specialized statement ({sl.size} R2B-S, {pin.size} R2B-P statement level(s))" problems
   | _ => problems := note "interface" "the contract carries no protection binding" problems
   -- R-SPLIT (detector `levels`): every copy's universe parameter sits at its binder's sort only
   for (s, r) in accepted do
@@ -676,7 +676,7 @@ partial def splitPositionOk (ty : Expr) (nh pos : Nat) (p : Name) : Bool :=
           let p := levelParamName c
           unless ci.levelParams.contains p && splitPositionOk ci.type nh k p do
             problems := note "levels" s!"{s}: split level {c} is not exactly the sort of parameter binder {k}" problems
-  -- inductive generality rule (detector `levels`): result-sort implicit levels change no quantification range
+  -- R3G-F (detector `levels`): result-sort implicit levels change no quantification range
   for (s, r) in accepted do
     let rsi := (r.getObjValAs? (Array String) "result_sort_implicit_levels").toOption.getD #[]
     if rsi.isEmpty then continue
@@ -688,7 +688,7 @@ partial def splitPositionOk (ty : Expr) (nh pos : Nat) (p : Name) : Bool :=
         unless iv.levelParams.contains p && resultImplicitOk iv.type ctys p do
           problems := note "levels" s!"{s}: result-sort implicit level {l} is not confined to the block's result sort and to universe arguments" problems
     | _ => problems := note "levels" s!"{s}: result-sort implicit levels on a declaration that is not an imported inductive" problems
-  -- (detector `levels`): each copy of an implicit level is a universe parameter of the
+  -- R-CARRIER P2 (detector `levels`): each copy of an implicit level is a universe parameter of the
   -- imported declaration that occurs in its type (a statement row: in its statement, the value)
   for (s, r) in accepted do
     let lc := (r.getObjValAs? (Array Json) "level_copies").toOption.getD #[]

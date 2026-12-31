@@ -3,7 +3,7 @@ import Lean.Data.Json
 /-!
 # Source IR (`rocq2lean-ir/0.2`)
 
-A faithful in-memory copy of the NDJSON written by `rocq/exporter`.
+A faithful in-memory copy of the NDJSON written by `rocq/exporter` (see `docs/IR_SPEC.md`).
 Nothing is normalized here: the parser is strict and rejects unknown tags, so a schema
 mismatch can never be silently dropped.
 -/
@@ -148,17 +148,17 @@ of the export (and `Set`), computed from Rocq's universe graph by the exporter. 
 structure UniverseFacts where
   levels : Array String
   relations : Array (String × String × String)
-  /-- resource accounting: `(a, b) ↦ relation`, and the strict successors of each level, built
+  /-- P0 resource accounting: `(a, b) ↦ relation`, and the strict successors of each level, built
   once per export (`UniverseFacts.indexed`). A query no longer scans the request-sized relation
   table, so a declaration's cost (its heartbeat budget) does not grow with the size of the request. -/
   index : Std.HashMap (String × String) String := {}
   ltSucc : Std.HashMap String (Array String) := {}
-  /-- the rows of each level (`Set` left out), and the rows added by `extend`. -/
+  /-- D24: the rows of each level (`Set` left out), and the rows added by `extend`. -/
   near : Std.HashMap String (Array (String × String × String)) := {}
   xRel : Array (String × String × String) := #[]
   xIndex : Std.HashMap (String × String) String := {}
   xLt : Std.HashMap String (Array String) := {}
-  /-- Lean parameter name of a source level ↦ the level (the first one with that name). -/
+  /-- D25: Lean parameter name of a source level ↦ the level (the first one with that name). -/
   byParam : Std.HashMap Lean.Name String := {}
   /-- Relaxed level checks (last tier, dependencies only): level refusals before the kernel are skipped. -/
   relax : Bool := false
@@ -168,19 +168,19 @@ structure UniverseFacts where
   argInst : Bool := false
   /-- With `relax`: every source level is a fixed number (0, or with `minAll` its smallest value). -/
   zeroAll : Bool := false
-  /-- with `zeroAll`, levels take their smallest value under the source constraints instead of 0. -/
+  /-- D15: with `zeroAll`, levels take their smallest value under the source constraints instead of 0. -/
   minAll : Bool := false
   minVals : Std.HashMap String Nat := {}
-  /-- the longest chain (number of strict steps) from `Set` to each level in the table (0: not listed);
+  /-- M39: the longest chain (number of strict steps) from `Set` to each level in the table (0: not listed);
   `none`: not computed, or a level is not bounded. -/
   setDist : Option (Std.HashMap String Nat) := none
-  /-- levels fixed at 0 in a low copy. -/
+  /-- D31b: levels fixed at 0 in a low copy. -/
   zeroSet : Array String := #[]
-  /-- levels that must be parameters of the declaration. -/
+  /-- D38: levels that must be parameters of the declaration. -/
   forceOwn : Array String := #[]
   deriving Inhabited
 
-/-- the smallest values satisfying all source constraints (those with `Set` left out). -/
+/-- D15: the smallest values satisfying all source constraints (those with `Set` left out). -/
 def minimalValues (relations : Array (String × String × String)) : Std.HashMap String Nat := Id.run do
   let mut v : Std.HashMap String Nat := {}
   for _ in [0:60] do
@@ -194,7 +194,7 @@ def minimalValues (relations : Array (String × String × String)) : Std.HashMap
     unless changed do break
   return v
 
-/-- see `UniverseFacts.setDist`. Every level is ≥ `Set`, so all start at 0. -/
+/-- M39: see `UniverseFacts.setDist`. Every level is ≥ `Set`, so all start at 0. -/
 def longestFromSet (nLevels : Nat) (relations : Array (String × String × String)) : Option (Std.HashMap String Nat) := Id.run do
   let mut v : Std.HashMap String Nat := {}
   for _ in [0:nLevels + 2] do
@@ -222,7 +222,7 @@ def UniverseFacts.indexed (levels : Array String) (relations : Array (String × 
   let byParam := levels.foldl (init := ({} : Std.HashMap Lean.Name String)) fun m l => m.insertIfNew (Lean.Name.mkSimple ("u_" ++ l.replace "." "_")) l
   { levels, relations, index, ltSucc, near, byParam, minVals := minimalValues relations, setDist := longestFromSet levels.size relations }
 
-/-- New levels with the given relations added to an indexed fact table (R-SPLIT copies). Kept apart from the large table. -/
+/-- New levels with the given relations added to an indexed fact table (R-SPLIT copies). D24: kept apart from the large table. -/
 def UniverseFacts.extend (f : UniverseFacts) (levels : Array String) (relations : Array (String × String × String)) : UniverseFacts :=
   let xIndex := relations.foldl (init := f.xIndex) fun m (a, r, b) => m.insert (a, b) r
   let xLt := relations.foldl (init := f.xLt) fun m (a, r, b) =>
@@ -241,16 +241,16 @@ def UniverseFacts.rel (f : UniverseFacts) (a b : String) : String :=
       | none => "none"
     else f.index.getD (a, b) "none"
 
-/-- the rows in which level `m` occurs, in table order. -/
+/-- D24: the rows in which level `m` occurs, in table order. -/
 def UniverseFacts.touching (f : UniverseFacts) (m : String) : Array (String × String × String) :=
   let own := if f.near.isEmpty then f.relations.filter fun (a, _, b) => a == m || b == m else f.near.getD m #[]
   if f.xRel.isEmpty then own else own ++ f.xRel.filter fun (a, _, b) => a == m || b == m
 
-/-- the source level of the Lean parameter `p`. -/
+/-- D25: the source level of the Lean parameter `p`. -/
 def UniverseFacts.ofParam (f : UniverseFacts) (p : Lean.Name) : Option String :=
   if f.byParam.isEmpty then f.levels.find? (fun l => Lean.Name.mkSimple ("u_" ++ l.replace "." "_") == p) else f.byParam[p]?
 
-/-- the strict successors of `a`. -/
+/-- D24: the strict successors of `a`. -/
 def UniverseFacts.succs (f : UniverseFacts) (a : String) : Array String :=
   let own := f.ltSucc.getD a #[]
   if f.xLt.isEmpty then own else own ++ f.xLt.getD a #[]

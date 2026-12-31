@@ -3,7 +3,7 @@ import Rocq2Lean.IR
 /-!
 # R-SPLIT: one source level shared by several parameter binder sorts (experimental rule)
 
-. A monomorphic declaration may use one global level `l` as the sort of several
+docs/LEVEL_SPLIT.md. A monomorphic declaration may use one global level `l` as the sort of several
 parameter binders (CoqEAL's parametricity relations: `list_R (A1 A2 : Type@{190}) (A_R : A1 → A2 →
 Type@{190})`). Rocq's cumulativity lets every use instantiate each of those parameters with a type of
 its own level `≤ l`; a Lean translation with one universe parameter for `l` forces all of them to one
@@ -17,7 +17,7 @@ arguments, indices, projections, other binders). Single-body, monomorphic, non-t
 Correspondence: renaming every copy back to `l` gives the source declaration exactly (the diagonal);
 every use instantiates the copy of binder `i` with the level of its argument, which Rocq's
 cumulativity places below `l` (`a ≤ l`, a fact of the source graph, checked at every reference by
-level rule). The copies inherit the *upper* bounds of `l` (`l ≤ m`, `l < m`), never its lower bounds (an
+R3). The copies inherit the *upper* bounds of `l` (`l ≤ m`, `l < m`), never its lower bounds (an
 argument below `l` need not satisfy them).
 -/
 
@@ -39,7 +39,7 @@ partial def mapLevels (f : LevelExpr → Array LevelExpr) : Term → Term
   | .cofix defs k => .cofix (defs.map fun (n, t, b, r) => (n, mapLevels f t, mapLevels f b, r)) k
   | t => t
 
-/-- the term without the annotations `t :: Type@{u}`. -/
+/-- D36: the term without the annotations `t :: Type@{u}`. -/
 partial def dropSortCasts : Term → Term
   | .cast t k ty => match ty with
     | .sort (.type _) => dropSortCasts t
@@ -56,7 +56,7 @@ partial def dropSortCasts : Term → Term
   | .cofix defs k => .cofix (defs.map fun (n, t, b, r) => (n, dropSortCasts t, dropSortCasts b, r)) k
   | t => t
 
-/-- the number of such annotations. -/
+/-- D36: the number of such annotations. -/
 partial def sortCasts : Term → Nat
   | .cast t _ ty => (match ty with | .sort (.type _) => 1 | _ => sortCasts ty) + sortCasts t
   | .prod _ a b | .lam _ a b => sortCasts a + sortCasts b
@@ -261,7 +261,7 @@ def view : Decl → Option (Decl × Array Info)
   | .constant c => (viewConstant c).map fun (c', is) => (.constant c', is)
   | .inductive i => (viewInductive i).map fun (i', is) => (.inductive i', is)
 
-/-- The copies lie below their level (`l__s<i> ≤ l`: a copy stands for an argument `a ≤ l`, at every
+/-- The copies lie below their level (`l__s<i> ≤ l`: a copy stands for an argument `a ≤ l`, R3 at every
 use) and inherit its upper bounds (`l ≤ m`, `l < m`), never its lower bounds. -/
 def copiedRelations (facts : UniverseFacts) (infos : Array Info) : Array (String × String × String) :=
   infos.foldl (fun acc inf =>
@@ -269,7 +269,7 @@ def copiedRelations (facts : UniverseFacts) (infos : Array Info) : Array (String
       if a == inf.level && b != inf.level && (r == "le" || r == "lt") then acc ++ inf.names.map fun n => (n, r, b) else acc)
       (acc ++ inf.names.map fun n => (n, "le", inf.level))) #[]
 
-/-- inductive generality rule: the global levels of a single-body inductive that occur in its
+/-- R3G-F (docs/RESULT_SORT_LEVELS.md): the global levels of a single-body inductive that occur in its
 declaration only in its result sort (the arity's final sort and the body's `sort`): nowhere in a
 parameter, index, constructor, projection or the native metadata. -/
 def resultOnlyLevels (i : InductiveDecl) : Array String := Id.run do
@@ -287,9 +287,9 @@ def resultOnlyLevels (i : InductiveDecl) : Array String := Id.run do
     if res > 0 && total == res then out := out.push l
   return out
 
-/-- R-CARRIER: the carrier levels of a block — global levels occurring as the
+/-- R-CARRIER (docs/CARRIER_LEVELS.md, P1): the carrier levels of a block — global levels occurring as the
 final sort of a parameter binder's type in its arity (an operand's carrier, e.g. `SubType`'s
-`T : Type@{573}`). Each stands for the argument level of its operand at a use , so its R2F reading
+`T : Type@{573}`). Each stands for the argument level of its operand at a use (R3), so its R2F reading
 is minimal: it is not raised by its lower bounds (it still raises the levels above it). -/
 def carrierLevels (i : InductiveDecl) : Array String := Id.run do
   let mut out := #[]
@@ -306,7 +306,7 @@ def carrierLevels (i : InductiveDecl) : Array String := Id.run do
             unless out.contains n do out := out.push n
   return out
 
-/-- (narrowed): the pairs `(l, m)` where `l` is a parameter carrier of the block and `m` another
+/-- R-CARRIER P1 (narrowed): the pairs `(l, m)` where `l` is a parameter carrier of the block and `m` another
 global level of the same block (a field sort, its result sort, …). In every R2F reading a source fact
 `m ≤ l` (or `m < l`) for such a pair does not raise `l`: the operand's carrier is not tied to the block's own
 other levels (SubType's base carrier 573 and its sub sort 577). Other lower bounds still apply. -/

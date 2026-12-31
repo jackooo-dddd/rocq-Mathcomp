@@ -218,7 +218,7 @@ partial def sourceTemplateQuality (e : SourceQualityEnv) (ctx : SourceQualityCon
   if fuel == 0 then none
   let mut out := SourceQuality.prop
   for k in p.parameters do
-    -- (a parameter missing from a partial application takes the template default quality, Type)
+    -- (M1: a parameter missing from a partial application takes the template default quality, Type)
     let q ← match args[k]? with
       | none => pure SourceQuality.type
       | some a => sourceArgumentQuality e ctx a (fuel-1)
@@ -280,7 +280,7 @@ def qualityDispatch (source : SourceQualityEnv)
       | none =>
         pure <| context.map fun c => c.getD
           { name := { name := none, rel := .relevant }, type := .prim "unknown_source_binder" Json.null, body := none }
-    -- (quality not computable from the source context: the template default, Type; the kernel checks)
+    -- (M1b: quality not computable from the source context: the template default, Type; the kernel checks)
     let q := (sourceTemplateQuality source ctx p args).getD .type
     match q with
     | .prop => return some propTarget

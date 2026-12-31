@@ -2,7 +2,7 @@ import Lean
 import Rocq2Lean.Replay
 
 /-!
-# Proof-task interface (statement mode)
+# Proof-task interface (statement mode, docs/STATEMENT_ONLY_DESIGN.md §9)
 
 Rocq2Lean never proves anything. These commands only *state* tasks and *check* proofs that a
 separate proving agent submits.
@@ -14,7 +14,7 @@ separate proving agent submits.
   - a task with prerequisites `h₁ … hₖ`: `∀ h₁ … hₖ, RocqPending.c.statement h₁ … hₖ`. Over proof
     prerequisites (propositions) the generalization is harmless: any two proofs are definitionally
     equal. Over a *data* prerequisite (opaque data) it can be strictly stronger than the source
-    statement, and its provability is not claimed.
+    statement, and its provability is not claimed (docs/ASSEMBLY.md, "Generalized tasks").
 
 * `#rocq2lean_check_proof "task.json" "out.json"` — run in a fresh module that imports the statement
   library and the submitted template module `RocqProofTemplates.T<task_id>`: the template constant
@@ -22,7 +22,7 @@ separate proving agent submits.
   type is *syntactically* the task statement at the task's universe parameters, the module declares
   nothing outside `RocqProofTemplates.T<task_id>`, and its axioms (`collectAxioms`) are within the
   declared allowance; `sorryAx` is always refused. Opaque-data value submissions are refused (no
-  inhabitant stands for a source body). The final declaration `Rocq.<name>` is
+  inhabitant stands for a source body; docs/ASSEMBLY.md). The final declaration `Rocq.<name>` is
   reserved for assembly.
 -/
 
@@ -86,7 +86,7 @@ syntax (name := rocqCheckProof) "#rocq2lean_check_proof " str str : command
   let allowed := ((task.getObjValAs? (Array String) "allowed_axioms").toOption.getD #[]).map String.toName
   let mut problems : Array String := #[]
   let mut axs : Array Name := #[]
-  -- opaque data: no submitted value stands for a source body (A′ translates it)
+  -- opaque data (docs/ASSEMBLY.md): no submitted value stands for a source body (A′ translates it)
   if get "kind" == "opaque_value" then
     problems := problems.push "opaque-data value submissions are not accepted: the source body is to be translated (A′), not replaced by an inhabitant"
   -- the submission declares only its template namespace `RocqProofTemplates.T<task_id>` (its module

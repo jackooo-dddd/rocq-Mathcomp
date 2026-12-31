@@ -85,6 +85,18 @@ boot               7957     7957         5       69   same
 - `narrowed`、`relaxed`：带有相应标记的声明数，见[状态与标记](#状态与标记)；
 - `reference`：与仓库自带的参考结果 `mathcomp/data/reference/` 的比较。
 
+### 从旧版升级
+
+若已运行过旧版，先重新编译翻译器，再选用新的工作目录，避免沿用旧版的模块和分段记录。
+
+```bash
+lake -d translator build Rocq2Lean Rocq2Lean:shared
+export MATHCOMP_WORK="$PWD/work/stable"
+mathcomp/run.sh
+```
+
+继续翻译时沿用同一个 `MATHCOMP_WORK`。下文中的 `work/` 指默认工作目录，使用上述设置时请换成 `work/stable/`。
+
 ## 查看结果
 
 | 文件 | 内容 |
@@ -109,7 +121,9 @@ import MC_boot_1
 lake -d translator env bash -c 'LEAN_PATH=$LEAN_PATH:work/lean lean work/lean/View.lean'
 ```
 
-## 全部结果
+## 参考结果
+
+下表记录生成仓库参考数据时的结果和用时。当时 `solvable` 只生成一个模块，当前稳定版将它分为两段，全部 12 个包共生成 28 个模块。目标清单和参考表保持不变。
 
 | 包 | 声明数 | 通过 | `NARROWED_STATEMENT` | `RELAXED_LEVEL` | 段数 | 用时 |
 |---|---|---|---|---|---|---|

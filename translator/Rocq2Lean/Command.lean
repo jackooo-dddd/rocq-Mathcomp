@@ -15,7 +15,7 @@ fails to build — unless every requested root is `TRANSLATED_AND_CHECKED`; the 
 in either case, with a top-level `status` (`OK`, `ROOTS_NOT_TRANSLATED` or
 `ROOT_CONTRACT_REJECTED`).
 
-with the export's coverage contract (and its SHA-256), the contract's `protection` binding — the
+P0: with the export's coverage contract (and its SHA-256), the contract's `protection` binding — the
 protected public declarations of the pinned inventory present in this export — is enforced by the
 translator: a protected declaration keeps its full statement (`INTERFACE_REJECTED` otherwise). The
 contract must be bound to this IR and must carry the binding; translating without a contract (a
@@ -97,7 +97,7 @@ def DeclResult.markPending (r : DeclResult) : DeclResult :=
   else if r.status == "STATEMENT_KERNEL_CHECKED" then { r with status := "STATEMENT_PENDING_KERNEL_CHECKED" }
   else r
 
-/-- (option ROCQ2LEAN_GLOBAL_PREMISES): every row that reaches a global premise `RocqPremise.*` is
+/-- D9 (option ROCQ2LEAN_GLOBAL_PREMISES): every row that reaches a global premise `RocqPremise.*` is
 pending, and each root lists the premises that its Lean declaration depends on (the kernel's record of
 its axioms) as pending hypotheses, by the names of their source rows. -/
 def markPremisesFull (roots : Std.HashSet String) (results : Array DeclResult) : CoreM (Array DeclResult) := do
@@ -114,7 +114,7 @@ def markPremisesFull (roots : Std.HashSet String) (results : Array DeclResult) :
         unless ps.isEmpty do r := r.markPending
     return r
 
-/-- a root whose Lean declaration reaches (through the `Rocq.*`/`RocqPending.*` constants it uses)
+/-- D14: a root whose Lean declaration reaches (through the `Rocq.*`/`RocqPending.*` constants it uses)
 a dependency translated with a level fixed at 0 (`LEVEL_ZERO_DEPENDENCY`) or with relaxed level checks
 (`RELAXED_LEVEL`) gets a note: `NARROWED_STATEMENT` for the first, `STATEMENT_USES_RELAXED_DEPENDENCY`
 for the second (at most five names each). -/
@@ -155,11 +155,11 @@ def markWeakDependenciesFull (env : Environment) (roots : Std.HashSet String) (r
     out := out.push r
   return out
 
-/-! what a declaration reaches, for all roots together. `markPremises` and `markWeakDependencies` walked all
+/-! M43: what a declaration reaches, for all roots together. `markPremises` and `markWeakDependencies` walked all
 dependencies again for every root (minutes for a package with thousands of roots). Here the dependency graph is read
 once; the set reached by a constant is its own marks and those of its dependencies, as a bit set, iterated to the least
 fixed point (an inductive type and its constructors refer to each other). The old functions are kept for comparison
-(`ROCQ2LEAN_TEST_MARKS=1`). -/
+(`ROCQ2LEAN_M43_CHECK=1`). -/
 structure ReachGraph where
   ids : Std.HashMap Name Nat := {}
   names : Array Name := #[]
@@ -371,7 +371,7 @@ def markWeakDependencies (env : Environment) (roots : Std.HashSet String) (resul
   let stmtRun := ((source.header.getObjVal? "mode").toOption.bind (fun m => (m.getObjValAs? String "name").toOption)) == some "statement"
   let allowAssume := stmtRun && (← IO.getEnv "ROCQ2LEAN_ALLOW_ASSUMPTIONS") == some "1"
   let (source, admitted) := if allowAssume then admitAssumptions source else (source, #[])
-  -- named constants read as opaque interfaces (their bodies are not translated)
+  -- M20: named constants read as opaque interfaces (their bodies are not translated)
   let opaqueNames := (((← IO.getEnv "ROCQ2LEAN_OPAQUE_NAMES").getD "").splitOn ",").filter (· != "")
   let (source, admitted) := if !allowAssume || opaqueNames.isEmpty then (source, admitted) else Id.run do
     let mut decls := source.decls
@@ -390,7 +390,7 @@ def markWeakDependencies (env : Environment) (roots : Std.HashSet String) (resul
     liftCoreM (markPremises rootSet results)
   let marked ← liftCoreM (markWeakDependencies (← getEnv) rootSet results)
   let tNew ← IO.monoMsNow
-  if (← IO.getEnv "ROCQ2LEAN_TEST_MARKS") == some "1" then
+  if (← IO.getEnv "ROCQ2LEAN_M43_CHECK") == some "1" then
     let old ← if (← IO.getEnv "ROCQ2LEAN_GLOBAL_PREMISES") != some "1" then pure plain else liftCoreM (markPremisesFull rootSet plain)
     let old := markWeakDependenciesFull (← getEnv) rootSet old
     let mut bad := 0
@@ -399,8 +399,8 @@ def markWeakDependencies (env : Environment) (roots : Std.HashSet String) (resul
       let b := marked[k]!
       if a.status != b.status || a.pendingHyps != b.pendingHyps || a.levelDiagnostics != b.levelDiagnostics then
         bad := bad + 1
-        if bad ≤ 5 then IO.eprintln s!"DIFFERENT {a.source}: {a.status} {b.status} {a.pendingHyps.size} {b.pendingHyps.size} {a.levelDiagnostics} {b.levelDiagnostics}"
-    IO.eprintln s!"CHECK rows {old.size} {marked.size} roots {rootSet.size} different {bad}; ms new {tNew - tMark} old {(← IO.monoMsNow) - tNew}"
+        if bad ≤ 5 then IO.eprintln s!"M43 DIFFERENT {a.source}: {a.status} {b.status} {a.pendingHyps.size} {b.pendingHyps.size} {a.levelDiagnostics} {b.levelDiagnostics}"
+    IO.eprintln s!"M43 CHECK rows {old.size} {marked.size} roots {rootSet.size} different {bad}; ms new {tNew - tMark} old {(← IO.monoMsNow) - tNew}"
   let results := marked
   let tTrans ← IO.monoMsNow
   let results := if (← IO.getEnv "ROCQ2LEAN_SLIM").isSome then
@@ -415,7 +415,7 @@ def markWeakDependencies (env : Environment) (roots : Std.HashSet String) (resul
     ("bootstrap_resolved", count (·.status == "BOOTSTRAP_RESOLVED")),
     ("generated_helpers", 0),
     ("not_ok", count (!·.ok))]
-  -- timing, outside the (deterministic, bound) report: phases and per-declaration attempts
+  -- timing (entry 14), outside the (deterministic, bound) report: phases and per-declaration attempts
   let timing := Json.mkObj [
     ("schema", "rocq2lean-translation-timing/1"),
     ("phase_ms", Json.mkObj [("sha256", Json.num (tSha - tStart)), ("parse", Json.num (tParse - tSha)),

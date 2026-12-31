@@ -16,7 +16,7 @@ PACKAGES = {
     "boot": ([], None), "order": (FIRST[:1], None), "finite_group": (FIRST[:2], None), "algebra": (FIRST[:3], 4000),
     "bigenough": (FIRST, None), "finmap": (FIRST + MIDDLE[:1], None), "zify": (FIRST + MIDDLE[:2], None),
     "classical": (FIRST + MIDDLE[:3], None), "reals": (FIRST + MIDDLE[:4], None), "analysis": (FIRST + MIDDLE, 2500),
-    "solvable": (FIRST, None), "field": (FIRST + ["solvable"], 2500),
+    "solvable": (FIRST, 2500), "field": (FIRST + ["solvable"], 2500),
 }
 PASSED = {"BOOTSTRAP_RESOLVED", "TRANSLATED_AND_CHECKED", "STATEMENT_KERNEL_CHECKED",
           "PENDING_KERNEL_CHECKED", "STATEMENT_PENDING_KERNEL_CHECKED"}
